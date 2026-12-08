@@ -1,4 +1,4 @@
-"""Phase 3 embedding checks on the Raveform sample (EMBEDDINGS.md). Raw cosine, no training.
+"""Phase 3 embedding checks on the Raveform sample (docs/EMBEDDINGS.md). Raw cosine, no training.
 
     python embedding_tests.py --seams sample_seams.csv --features seam_tracks_features.parquet \
         --patches seam_track_patches --plays plays.csv --previews sample_previews.parquet --out report.json

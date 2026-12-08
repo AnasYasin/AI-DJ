@@ -2,7 +2,7 @@
 
 What decides the transition type a DJ uses between two records, measured on the seams the pipeline
 measured. Every test here, its numbers, how they were obtained, and what it means for the mixer. The
-mixer's rules are described in `CLAUDE.md`; the seam measurements in `DATA_PIPELINE.md`.
+mixer's rules are described in `CLAUDE.md`; the seam measurements in `docs/DATA_PIPELINE.md`.
 
 ## The labels
 
@@ -119,7 +119,7 @@ Discussed with Anas and built between 2026-11-18 and 2026-11-25. One command now
 a set in the style of real DJs: `make_mix --dj "fred again"`, `--genre house --style auto --energy 0.9`,
 `--genre techno --style blend cut`, `--group "techno blend"`. Without `--dj`, `--style` or `--group` the
 legacy system runs, unchanged. Since 2026-12-08 a sentence fills these arguments (`make_mix --prompt`,
-`REQUEST_PARSER.md`).
+`docs/REQUEST_PARSER.md`).
 
 How it runs. `pick_styles` (`src/models/set_plan.py`) turns the request into one or more styles with
 weights. `set_plan` gives the set a budget of seams in the styles' shares, each seam whole from one style,
@@ -246,12 +246,12 @@ Open, in the order agreed or proposed.
    (`_layer_consensus`), measured on one seam.
 6. The opener and the closer follow no plan. A frozen test over genres, DJs and curves has not been run:
    only techno, house, melodic house and two named DJs were rendered, each after a change.
-7. The critic of TODO item 7. (The request from a prompt is built, `REQUEST_PARSER.md`.)
+7. The critic of TODO item 7. (The request from a prompt is built, `docs/REQUEST_PARSER.md`.)
 8. Time alone before the next transition. `system_2026-12-01/fred_first_join_fixed.flac` starts its first
    three transitions at 1:24, 3:20 and 4:59, each 48 to 56 bars long, so two tracks are barely heard
    alone, and "Talk of the Town" then plays six minutes.
 9. One track under two titles in one set ("ICEY.." and "ft. BIA - ICEY.." in `fred_two_cuts.flac`), the
-   duplicate-record fix of `TODO.md`.
+   duplicate-record fix of `docs/TODO.md`.
 10. Set length for a DJ who plays tracks long. Ten Solomun tracks rendered 58.6 minutes without
     `--minutes` (5 to 8 minutes a track against a 4-minute target).
 11. Runs of one type. Six of nine Solomun joins are tension (66 % of his seams), four in a row in the
@@ -356,7 +356,7 @@ A DJ mixes the same way in a calm set and in a loud one, so the kind of set says
 ## Where DJs cue in and out, 2026-11-14
 
 From the cue columns of the 2026-11-14 dataset (`b_in_bar`, `a_bars_left`, the sections; how they are
-computed and their limits are in `DATA_ARCHITECTURE.md` and `DATASET_STATE.md`). All 6,731 measured seams,
+computed and their limits are in `docs/DATA_ARCHITECTURE.md` and `docs/DATASET_STATE.md`). All 6,731 measured seams,
 425 DJs, 1,172 mixes. Bars are the track's own, from Beat This!.
 
 Where the incoming track is first heard, share of the genre's seams by bar:

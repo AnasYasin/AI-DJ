@@ -280,7 +280,7 @@ the hour and rolls over hourly, not seconds from the mix start.
 # 2026-09-28, where he stands
 
 Everything above this line is as written before and parts of it are superseded here. The numbers are in
-`DATASET_STATE.md` under 2026-09-28, the code and the run in `DATA_PIPELINE.md` under the same date.
+`docs/DATASET_STATE.md` under 2026-09-28, the code and the run in `docs/DATA_PIPELINE.md` under the same date.
 
 - **His tracklists are the USB002 app's, not 1001's.** usb002-tracklist.app lists every set of the
   marathon with the second each track is heard, and its set times equal our segment cuts. Most 1001
@@ -296,4 +296,4 @@ Everything above this line is as written before and parts of it are superseded h
   `config_fred.yaml` and the separate `fred` root are no longer used for the run.
 
 **2026-09-29.** In the full DJ run: 649 of his listed records on disk, 376 found (57 %), 266 seams, 165
-usable, 113 measured with both records clear, 46 stacked spans band-read. Numbers in `DATASET_STATE.md`.
+usable, 113 measured with both records clear, 46 stacked spans band-read. Numbers in `docs/DATASET_STATE.md`.

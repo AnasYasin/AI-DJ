@@ -20,15 +20,15 @@ feature extraction
 **2026-09-24, what it turned out to be.** Neither the track files nor the playback speed was the main fault.
 The MIX files were: every DJ mix had been chosen by a YouTube title search that was never checked, and many
 were other sets, radio shows or clips, so no track could be found in them. That is fixed (281 mixes from
-their own 1001 page links, see the DJ PROFILING note below and `DATA_ARCHITECTURE.md` section 0). The
+their own 1001 page links, see the DJ PROFILING note below and `docs/DATA_ARCHITECTURE.md` section 0). The
 speed theory and the quad-fingerprint work in **THE BLOCKER** below are kept as a record of what was tested;
 the speed part is superseded, the quad fingerprint remains a valid second opinion.
 
 # Curves, segments and the cue table for every held track (2026-11-13 and 14)
 
 **What was measured.** Every held track of both measured sources, 12,211 files (Raveform 6,917, DJ data
-5,294), got `curves/<id>.npz` and `segments/<id>.json`. What is in them is in `DATA_ARCHITECTURE.md`, how
-to run it in `DATA_PIPELINE.md`. One VM in the telfy account, 32 vCPU, about 8 hours, 0 failed.
+5,294), got `curves/<id>.npz` and `segments/<id>.json`. What is in them is in `docs/DATA_ARCHITECTURE.md`, how
+to run it in `docs/DATA_PIPELINE.md`. One VM in the telfy account, 32 vCPU, about 8 hours, 0 failed.
 
 **How it was checked.**
 
@@ -79,7 +79,7 @@ is half-time on some of those tracks.
 - The export of 2026-11-18 differs from 2026-11-14 in two columns. `dj_key` changed on 214 plays, because
   the key now drops accents and Roman Flügel's two keys merged. `split` changed on 67 plays in 4 mixes.
   Every other column of the four tables is identical. It also carries the profile tables
-  (`DATA_ARCHITECTURE.md`).
+  (`docs/DATA_ARCHITECTURE.md`).
 
 # Cleanup (2026-10-13, Anas: "do it now")
 
@@ -250,7 +250,7 @@ of plan step 5); not built. The types have never been checked by ear.
 
 # How the old and the new data are used (decisions, 2026-10-07)
 
-Settled in conversation after the embedding sample numbers (`EMBEDDINGS.md`, phase 3). "Decided" means Anas said so; "proposed" means my
+Settled in conversation after the embedding sample numbers (`docs/EMBEDDINGS.md`, phase 3). "Decided" means Anas said so; "proposed" means my
 recommendation, waiting on his word.
 
 **The two datasets and their roles.**
@@ -270,9 +270,9 @@ vectors                 preview mean, DeepRhythm BPM,     whole-track mean, patc
   measured seams. The old dataset was never meant for it.
 - The planner's pool of candidate tracks is the old 28,460 plus the 12,211 new ones. A plan may pick
   from either. Built 2026-10-13: the pool reads `data/dataset/<date>/tracks.parquet`
-  (`DATA_ARCHITECTURE.md`).
+  (`docs/DATA_ARCHITECTURE.md`).
 
-**How good the old rows are (measured 2026-10-07, `EMBEDDINGS.md`, "How good are the old dataset's
+**How good the old rows are (measured 2026-10-07, `docs/EMBEDDINGS.md`, "How good are the old dataset's
 features").** On 150 old tracks fetched in full: the old BPM is within 2 % of the full-track tempo on
 81 % (47 % on drum and bass, where DeepRhythm reads the half tempo), the old key matches the full-track
 key on 69 % (root 81 %), and the old loudness, energy, onset and centroid are off by half to three
@@ -318,7 +318,7 @@ mixer's kick-autocorrelation tempo, checked against Raveform's annotations and c
 was wrong (`bpm_source = measured`; 138 Raveform records `uncertain`, null). Bars in the seam tables
 come from that tempo divided by the playback rate; the Raveform labels were recomputed on 2026-10-07
 with the corrected tempos. The DJ corpus tempos are unchecked (no annotation, no drum and bass). Every
-track on disk in both corpora has a measured BPM since 2026-10-07 (`EMBEDDINGS.md`, phase 5), except
+track on disk in both corpora has a measured BPM since 2026-10-07 (`docs/EMBEDDINGS.md`, phase 5), except
 138 uncertain Raveform records and 8 DJ records with no periodic kick, which stay null.
 
 **Key.** essentia edma through `normalise_key()` on both datasets; full-track keys are better than
@@ -498,7 +498,7 @@ without a measure, measures without a label.
 
 # 2026-09-28, Fred again.. checked, fixed and joined to the DJ corpus
 
-All on the VM unless it says laptop. The code is in `DATA_PIPELINE.md` under 2026-09-28.
+All on the VM unless it says laptop. The code is in `docs/DATA_PIPELINE.md` under 2026-09-28.
 
 ## His tracklists and his audio
 
@@ -579,7 +579,7 @@ as located in the right, and the measured entry, exit, bass swap and label in MA
 2026-09-25: the ear test is right and usable. So the locate, the pairing, the cut and the labels of
 this pass hold on real DJ audio by ear, which is the only proof that counts here.
 
-Read `PLAN.md` "DATA PIPELINE" for the plan and `DATA_ARCHITECTURE.md` section 9 for the layout.
+Read `docs/PLAN.md` "DATA PIPELINE" for the plan and `docs/DATA_ARCHITECTURE.md` section 9 for the layout.
 Everything below was built and run on 2026-09-25 on the laptop, on the development sample
 (`data/interim/dev_sample_files.csv`, four DJ mixes, Fred's Vancouver segment, 20 Raveform seams).
 
@@ -905,7 +905,7 @@ whose marks I have not examined. So placement is ear-verified and timing is not.
 > or a dead one are on the exclusion list, 279 mixes. The fingerprint-once whole-mix locate (`mix_locate_once.py`)
 > found 29 of 35 page-link mixes to be their set with the listed minute right to within about a minute. What is
 > still unmeasured is the tracks against their mixes, and no window is cut until that has run and been heard.
-> Details in `DATA_ARCHITECTURE.md` section 0.
+> Details in `docs/DATA_ARCHITECTURE.md` section 0.
 
 1,475 ready seams, 137 mixes, 3,158 tracks, on the VM at `~/AI-DJ/data/djdata/djs`.
 
@@ -1356,7 +1356,7 @@ tempo          16 workers         about 4 s per record
 ```
 
 Laptop reference: 10 h of mix audio located in 61 min at 4 workers; 70 seams measured in 37 min at 4.
-The commands are in `DATA_PIPELINE.md`.
+The commands are in `docs/DATA_PIPELINE.md`.
 
 ---
 

@@ -4,7 +4,7 @@ Where in each track a measured seam happens: one row per measured seam, per sour
     PYTHONPATH=. python scripts/experiments/seam_cues.py     -> data/djdata/<source>/out/seam_cues.csv
 
 Mix time comes from the seam window reading (`window_t0 + in_s`, `out_s`, `bass_swap_s`), which was
-checked on mixer renders on 2026-10-09 (DATASET_STATE.md). Track time = (mix time - time_zero_s) * rate.
+checked on mixer renders on 2026-10-09 (docs/DATASET_STATE.md). Track time = (mix time - time_zero_s) * rate.
 Bars, phrase grid and sections come from data/djdata/<source>/segments/<ref>.json, levels from
 curves/<ref>.npz (both written by scripts/vm/track_structure.py).
 

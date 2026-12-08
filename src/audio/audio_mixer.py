@@ -177,7 +177,7 @@ def classify_transition(
 # ── A planned type per seam ────────────────────────────────────────────────────
 # A set planned from a style group (src/models/set_plan.py) names the measured transition
 # type of each seam. Each measured type covers one or more recipes here (the table in
-# TRANSITION_EXPERIMENTS.md, "The labels"); the rules above pick the recipe inside it, and
+# docs/TRANSITION_EXPERIMENTS.md, "The labels"); the rules above pick the recipe inside it, and
 # they veto a planned blend when the pair calls for a cut.
 SIGNATURE_TYPES = {
     "centre swap": ("fade", "melt", "wave"),

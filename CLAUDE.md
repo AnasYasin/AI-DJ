@@ -3,7 +3,7 @@
 ## Where things are documented
 
 START_HERE.md is the index. It gives the basic state of the project and points to the md file for
-each kind of work: the data files for data work, this file and PLAN.md for the mixer and planner,
+each kind of work: the data files for data work, this file and docs/PLAN.md for the mixer and planner,
 and any new file for new work, for example model fine-tuning or retraining, which gets its own md
 linked from START_HERE.md. Read START_HERE.md first, then the file it points to for the work at hand.
 Detail lives in the specific file, never in START_HERE.md.
@@ -12,7 +12,7 @@ Detail lives in the specific file, never in START_HERE.md.
 
 Whatever the session works on gets recorded in the md file for that area, dated, with the numbers
 and how they were obtained. A new area gets a new md and a line in START_HERE.md. The plan in
-PLAN.md is Anas's and is not rewritten; a dated status paragraph under the relevant section is fine.
+docs/PLAN.md is Anas's and is not rewritten; a dated status paragraph under the relevant section is fine.
 Ask before touching any md file, saying what will be added or removed.
 
 ## Keep the md files lean
@@ -48,7 +48,7 @@ He will continue in a new session. In order, reporting each step:
 3. Say what is still running, what is uncommitted, and whether the VM is stopped.
 
 Natural-language prompt → a real, beat-matched, stereo DJ mix.
-Architecture diagrams: `docs/architecture/ai-dj-component-map.html`. Working notes: `PLAN.md`.
+Architecture diagrams: `docs/architecture/ai-dj-component-map.html`. Working notes: `docs/PLAN.md`.
 
 ## Environment
 `conda activate aidj` (Python 3.10). EC2 for GPU feature extraction (g4dn/g5.xlarge, T4).
@@ -61,14 +61,14 @@ python -m scripts.make_mix --genre techno --bpm 134 142 --curve peak \
 plan → fetch + verify → replan around unfetchable tracks → render. Stages are also usable alone:
 `predict_model` (--json plan.json) → `track_fetcher` (--plan) → `audio_mixer` (--plan --tracks-dir).
 
-In the style of real DJs (2026-11-25, design, ear findings and what is open in `TRANSITION_EXPERIMENTS.md`,
+In the style of real DJs (2026-11-25, design, ear findings and what is open in `docs/TRANSITION_EXPERIMENTS.md`,
 "The design that follows"):
 ```bash
 python -m scripts.make_mix --dj "fred again" --n 6 --out mix.flac                    # his tracks, his style
 python -m scripts.make_mix --genre house --style auto --energy 0.9 --n 6 --out mix.flac   # the genre's groups
 python -m scripts.make_mix --genre techno --style blend cut --n 8 --out mix.flac     # two groups by weight
 ```
-From a sentence (2026-12-08, `REQUEST_PARSER.md`): `python -m scripts.make_mix --prompt "a techno mix for a party" --out mix.flac`.
+From a sentence (2026-12-08, `docs/REQUEST_PARSER.md`): `python -m scripts.make_mix --prompt "a techno mix for a party" --out mix.flac`.
 An LLM (Sonnet 5.5) fills genre, DJs, energy, shape, transitions, tempo and length in words, asks at most two
 questions, and `resolve` turns the words into the arguments above from the group table.
 
@@ -91,7 +91,7 @@ Phase 8    ✅ src/models/predict_model.py    beam-search planner
 Phase 8a   ✅ src/data/track_fetcher.py      plan → verified full audio
 Phase 8b   ✅ src/audio/audio_mixer.py       stereo render
 Phase 9    ▶  mix_profiler.py done; dj_profiler.py + dj_profiles.json NOT built
-Phase 10   ▶  src/intent/request.py: a sentence → make_mix arguments (`--prompt`, REQUEST_PARSER.md). FastAPI NOT built.
+Phase 10   ▶  src/intent/request.py: a sentence → make_mix arguments (`--prompt`, docs/REQUEST_PARSER.md). FastAPI NOT built.
 ```
 Also missing: Model C transition critic, mix-audio corpus (5,652 URLs collected, unused),
 learned cue points, overlays ("w/" tracks).
@@ -101,7 +101,7 @@ learned cue points, overlays ("w/" tracks).
   `layers` parquet, every row with `source` (old, raveform, djs), tracks with `audio` (preview, full),
   `split` on plays and seams (train | validation, by whole DJ, 56 validation DJs since the 2026-11-18 export, 58 before). Built by `djdata export-dataset --date <date>` from
   the three sources; read only through `src/data/dataset.py` (`load_tracks`, `load_plays`, ...).
-  Layout, ids and rules: `DATA_ARCHITECTURE.md`. `python -m src.data.profiles` adds six profile tables to the
+  Layout, ids and rules: `docs/DATA_ARCHITECTURE.md`. `python -m src.data.profiles` adds six profile tables to the
   newest folder: `mixes` (what kind of set), `groups` (15 style groups of DJs per genre), `group_types` and
   `dj_types` (per transition type its share, how it is done, the track that goes there), `djs` (a DJ's own
   tempo, energy and bass-free limits) and `structure` (bars, sections, grid confidence and bass-free share
@@ -110,11 +110,11 @@ learned cue points, overlays ("w/" tracks).
 - `data/processed/tracklist_clean.csv`, `features.parquet` — the old source's tables (2,852 mixes,
   28,460 tracks from 30 s previews: `embedding`[1280 discogs-effnet], bpm, key, energy_mean,
   loudness_lufs, onset_strength (RAW — see below), mfcc_0..12).
-- `data/djdata/<source>/out/` — the measured sources' tables (`DATA_PIPELINE.md`).
+- `data/djdata/<source>/out/` — the measured sources' tables (`docs/DATA_PIPELINE.md`).
 - `data/djdata/<source>/curves/` and `segments/` hold one file per held track (12,211, measured 2026-11-13),
   which are level curves on a 0.25 s grid and the segmenter's bars, sections and downbeats. `out/seam_cues.csv` says where
   in each track a measured seam happens, and the dataset from 2026-11-14 on carries it as 37 seam columns
-  (`b_in_bar`, `a_bars_left`, sections, levels). Columns in `DATA_ARCHITECTURE.md`, limits in `DATASET_STATE.md`.
+  (`b_in_bar`, `a_bars_left`, sections, levels). Columns in `docs/DATA_ARCHITECTURE.md`, limits in `docs/DATASET_STATE.md`.
 - `data/raw/previews/` — 28,460 × 30 s iTunes m4a. Ground truth for fetch verification.
 - `data/interim/segments/` — segment JSON cache, keyed on path+size+mtime (20.1 s cold → 0 s warm)
 - `models/` — pair_model.pt, the planner's one learned score (gitignored; `python -m src.models.pair_model` rebuilds it in about 6 h)
@@ -127,7 +127,7 @@ c, c⊙zB]. Ranking loss over the true next record and 16 random feasible candid
 validation DJs never seen: AUC **0.876**, hit@10 **0.649** of 100 feasible candidates, median rank 5 (raw effnet
 cosine 0.310, the old Model A 0.285, a rich GBM 0.572). It replaced Model A (contrastive record encoder, dot
 product), Model B (context transformer) and the GBM edge scorer, all deleted 2026-10-14. Every model tried, its
-numbers and what to try with more data: `PAIRING_EXPERIMENTS.md`. `TrackArrays` (`track_arrays.py`) holds a pool's
+numbers and what to try with more data: `docs/PAIRING_EXPERIMENTS.md`. `TrackArrays` (`track_arrays.py`) holds a pool's
 column arrays. The model is only valid inside the feasible set it was trained on (same genre, BPM ±5 %): given
 candidates of any BPM it ranks far-BPM records first, so the BPM veto is part of the model, not a taste rule.
 

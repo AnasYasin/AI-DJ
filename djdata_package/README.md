@@ -35,13 +35,13 @@ djdata export-dataset --date 2026-10-14                     every source joined 
 The tables are the dataset. `state.sqlite` is a resume log nobody reads. Every number sits next to
 the control floor that judged it. Times are seconds into the mix in `plays.csv` and seconds into
 the window everywhere else. The rules, thresholds and what was measured on them are in the module
-docstrings under `djdata/seam/` and in `DATASET_STATE.md`.
+docstrings under `djdata/seam/` and in `docs/DATASET_STATE.md`.
 
 Tests: `cd djdata_package && pytest tests -q`. They build synthetic records and mixes with a known
 answer (`tests/synth.py`), no audio files and no network. `make ci` at the repo root runs them.
 
 Heard 2026-09-25: the ear-test clips of the third development pass were right by Anas's ear, so the
-locate, pairing, cut and labels hold on real DJ audio. `DATASET_STATE.md` has the numbers.
+locate, pairing, cut and labels hold on real DJ audio. `docs/DATASET_STATE.md` has the numbers.
 
 ### Adding a corpus or a DJ
 

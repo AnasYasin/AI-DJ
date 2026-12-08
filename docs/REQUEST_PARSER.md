@@ -92,7 +92,7 @@ caching and MLflow tracing (the prompt is about 1,200 tokens and no service runs
 
 1. The API endpoint and the page. `next_turn` and `resolve` are the two calls it needs.
 2. A named track in the request ("start with X"), the surprise knob and club or radio from Step 9 of
-   `PLAN.md` are not in the schema.
+   `docs/PLAN.md` are not in the schema.
 3. `tempo` cuts the genre's range in halves and drops the transitions word, with a note to the user.
    Thirds, or a word per group, if the ear wants a finer step.
 4. No set rendered from a sentence has been heard. A first one was started on 2026-12-08 and stopped

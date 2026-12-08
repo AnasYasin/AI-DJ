@@ -148,7 +148,7 @@ boundary), `_rms_rel_db` and `_low_rel_db` (level over 8 s after the entry, befo
 swap, minus the track's own 90th percentile). `a_bars_left` is the bars of the outgoing track after its
 exit. Per track there are `_n_bars`, `_duration_s`, `_downbeat_source` and `_downbeat_confidence`.
 Mix time is the seam window reading (`window_t0 + in_s`, `out_s`, `bass_swap_s`) and track time is
-(mix time - `time_zero_s`) * `rate`. Limits, measured 2026-11-14, are in `DATASET_STATE.md`.
+(mix time - `time_zero_s`) * `rate`. Limits, measured 2026-11-14, are in `docs/DATASET_STATE.md`.
 
 **layers.parquet**, one row per record and band in a span where records stack, 3,705, DJ data only.
 The per-window `presence.csv` and the per-beat curves stay in the source's `out/`; they are

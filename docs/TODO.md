@@ -30,7 +30,7 @@ Same shape as the pairing work: a yardstick on the measured seams, the rule tabl
 row, a small model beside it, then compared with the mixer's rules. First look at what the seams and
 layers tables record per seam before promising what it can learn.
 
-Measured 2026-10-15, all numbers in `TRANSITION_EXPERIMENTS.md`. From the two records' features the
+Measured 2026-10-15, all numbers in `docs/TRANSITION_EXPERIMENTS.md`. From the two records' features the
 transition type is not predictable on unseen DJs (0.41, the majority), the mixer's rules match the
 DJ's real choice on 0.25 of seams, and the DJ's own most common type gives 0.51. The state of both
 records at the cue points adds nothing in techno and a signal across DJs in house that does not hold
@@ -41,8 +41,8 @@ Built between 2026-11-18 and 2026-11-25: style groups of DJs per genre, the plan
 picking by style, the type per seam into the mixer, a tension recipe, all behind a flag beside the legacy
 mixer, run by `make_mix --dj`, `--style` or `--group`. What Anas heard, what it changed and the open list
 (his gaps, version pairs, vocals per bar, the bass-swap position, beat matching with no kick, a frozen
-test, time alone between transitions) are in `TRANSITION_EXPERIMENTS.md`, "The design that follows".
-The request from a sentence was built on 2026-12-08 (`REQUEST_PARSER.md`).
+test, time alone between transitions) are in `docs/TRANSITION_EXPERIMENTS.md`, "The design that follows".
+The request from a sentence was built on 2026-12-08 (`docs/REQUEST_PARSER.md`).
 Tension is 20 % of measured seams and loop 63, so item 5's first question has an answer in the data.
 
 ## 4. DJ profiling
@@ -92,7 +92,7 @@ What it needs from the rest, so nothing built before it blocks it:
 
 Anas, 2026-11-28: the project live on one of his domains for a portfolio and a LinkedIn post, a tracklist
 with audio on the page, users adding tracks, non-commercial. Which music may be played in public, the
-Free Music Archive test and what is not decided yet are in `DEMO_MUSIC.md`. Pieces not started: an API
+Free Music Archive test and what is not decided yet are in `docs/DEMO_MUSIC.md`. Pieces not started: an API
 around the request parser, the page, hosting on AWS (read the two AWS rule files first), a render path
 that streams while it renders.
 

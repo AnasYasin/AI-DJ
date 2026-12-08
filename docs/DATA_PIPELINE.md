@@ -2,7 +2,7 @@
 
 ## Where the data is, and how a new VM gets it
 
-Every file of both corpora is on S3, laid out in `DATA_ARCHITECTURE.md` under "S3, what is there". No VM
+Every file of both corpora is on S3, laid out in `docs/DATA_ARCHITECTURE.md` under "S3, what is there". No VM
 exists between runs. A run starts a fresh instance (`djdata_package/VM_SETUP.md`, 200 GB disk, both corpora
 are about 145 GB), pulls what the run needs, and the instance is terminated after its new files are counted
 on S3. The corpus roots in the configs map to the prefixes one to one:
@@ -40,7 +40,7 @@ Three files per source say where in a track a seam happens. They are built in th
    segment file, and gives up after 3 restarts.
 3. `PYTHONPATH=. python scripts/experiments/seam_cues.py` on the laptop reads the newest dataset's measured
    seams and the two folders and writes `out/seam_cues.csv` per source, about 2 minutes. The columns are
-   listed in `DATA_ARCHITECTURE.md` under seams.parquet.
+   listed in `docs/DATA_ARCHITECTURE.md` under seams.parquet.
 4. `djdata export-dataset --date <date>` joins `seam_cues.csv` onto the seams table by `seam_id`. The cue
    script reads seam ids from the newest dataset, so a newly measured seam gets its cue columns on the
    second export.
@@ -56,12 +56,12 @@ checkpoint at the same time corrupt it (2 of 8 on 2026-11-13), which the same wa
 
 The 2026-11-13 run: 12,211 tracks on one m7i.8xlarge (32 vCPU, 123 GB) in the telfy account, 26 tracks per
 minute, about 8 hours, about 14 USD, 0 failed. A track takes 50 to 110 s on one core and a worker holds
-about 0.9 GB, so the CPU is the limit. The numbers and checks are in `DATASET_STATE.md`.
+about 0.9 GB, so the CPU is the limit. The numbers and checks are in `docs/DATASET_STATE.md`.
 
 ## Added 2026-10-09: tempo-refined placement, the types stage, the re-run
 
 `locate` refines each record's speed from the tempo the mix plays it at (`seam/locate.py::tempo_refine`, numbers
-in `DATASET_STATE.md` 2026-10-08/09) and needs the record BPMs: run `tempo --all-tracks` before `locate` on a new
+in `docs/DATASET_STATE.md` 2026-10-08/09) and needs the record BPMs: run `tempo --all-tracks` before `locate` on a new
 corpus, or it warns and the old resampling search alone decides. It needs `rubberband-cli` (apt) and
 `pyrubberband` (pip) on the machine; both were installed on the VM on 2026-10-09. `label` no longer names types;
 `types` does (`seam/types.py`), after `label`. The nine old names (long_blend, short_blend, cut, sweep_out,
@@ -74,11 +74,11 @@ to S3 at the end, not `windows/`. The previous run's tables and windows now live
 `ln -sfn ../fred/segments/<segment>.m4a`). Disk is the limit: 18 GB free at the start with the embedding copies
 deleted (they are on S3 and the laptop).
 
-Moved from START_HERE.md on 2026-09-27, content unchanged. What was built, what it is proved by, how to run it, where the data lands, how to add data, and the watch list for a run. The numbers and the findings behind it are in DATASET_STATE.md; the layout in DATA_ARCHITECTURE.md; the code in djdata_package with its own README.
+Moved from START_HERE.md on 2026-09-27, content unchanged. What was built, what it is proved by, how to run it, where the data lands, how to add data, and the watch list for a run. The numbers and the findings behind it are in docs/DATASET_STATE.md; the layout in docs/DATA_ARCHITECTURE.md; the code in djdata_package with its own README.
 
 ## Added 2026-09-30: the Raveform run
 
-Numbers in `DATASET_STATE.md` 2026-09-30. Same stages as the DJ run under `djdata_package/config.yaml`,
+Numbers in `docs/DATASET_STATE.md` 2026-09-30. Same stages as the DJ run under `djdata_package/config.yaml`,
 from the repo root on the VM:
 
 ```
@@ -121,7 +121,7 @@ leaves the VM on. `layers` and `layer-bands` do not apply, since Raveform has no
 ## Added 2026-09-28: Fred again.. in the DJ corpus, layer tables, exact-time lookup
 
 Commits 3a563ab, 2908560 and 241f24c on `origin/dev`. The numbers behind each choice are in
-`DATASET_STATE.md` under 2026-09-28.
+`docs/DATASET_STATE.md` under 2026-09-28.
 
 **Fred is part of the DJ run, not a corpus of his own.** His 17 solo sets from the USB002 marathon that
 have a tracklist are mixes named `usb_<segment>` (for example `usb_fred_07_madrid_fred`), each a link in
@@ -189,7 +189,7 @@ PYTHONPATH=djdata_package:. python -m djdata.cli layer-bands --config $C --worke
 `.` on `PYTHONPATH` is needed since `seam/tempo.py` imports the mixer from `src/`.
 
 **The full run, 2026-09-28/29.** Done: `profiling_run.sh` for all stages, then `fixup_2026-09-29.py`
-(both in the VM's home folder) for the four things the run left, see `DATASET_STATE.md` 2026-09-29.
+(both in the VM's home folder) for the four things the run left, see `docs/DATASET_STATE.md` 2026-09-29.
 The VM's swap is `/swapfile`, 10 GB, not in /etc/fstab: after a reboot run `sudo swapon /swapfile`.
 A run script that should leave the VM on must not end in `shutdown`; on 2026-09-29 a tmux session
 `noshut` cancelled the fix-up's scheduled shutdown every 10 s for three hours.
@@ -255,13 +255,13 @@ djdata export-dataset --date <date>   every source joined into what the models r
 ```
 
 `export-dataset` is not per source: it reads every source's `out/` (and the old data's `data/processed` tables) and
-writes the four parquet files the models and the planner read (`DATA_ARCHITECTURE.md`).
+writes the four parquet files the models and the planner read (`docs/DATA_ARCHITECTURE.md`).
 
 **What is proved.** 88 tests on synthetic audio with a known answer (`djdata_package/tests`, run by
-`make ci`). Three passes on a five mix development sample on the laptop, numbers in `DATASET_STATE.md`.
+`make ci`). Three passes on a five mix development sample on the laptop, numbers in `docs/DATASET_STATE.md`.
 And your ear on 2026-09-25: the clip sets from pass three were right, so locate, pairing, cut and labels
 hold on real DJ audio. Tempo agrees with the catalog within 2 % on 40 of 48 tracks. The three things the
-real passes found, the sweep share, no drift, loops, are written up in `DATASET_STATE.md` in order.
+real passes found, the sweep share, no drift, loops, are written up in `docs/DATASET_STATE.md` in order.
 
 **Known limits.** Measure lays each record at one offset, so a looped outgoing record reads as
 `unmeasured` (6 of 70 on the sample). Tempo is off on about one record in eight below 150 BPM and on
@@ -342,7 +342,7 @@ the pipeline reads it from disk and S3 has a copy.
   band free matching of the record slice per step inside the window, is the next improvement.
 - Tempo. The hint is the weak part, not the instrument: librosa's tempo with `start_bpm=128` reads
   drum and bass at half or two thirds, and the refinement cannot leave a 6 % band around the hint
-  (Raveform check 2026-10-07, `EMBEDDINGS.md`: 28 % right above 150 BPM, 97 % in 115 to 135). On a
+  (Raveform check 2026-10-07, `docs/EMBEDDINGS.md`: 28 % right above 150 BPM, 97 % in 115 to 135). On a
   corpus with fast genres, give `tempo.py` a better hint or check against an annotation.
 - Short records. Under 135 s a record cannot be "confident" (three 45 s sections cannot agree).
 - Presence constants. Windows of 30 s stepping 10 s, floor twice the loudest control window, first and

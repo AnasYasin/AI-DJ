@@ -5,7 +5,7 @@ scales as `features.parquet` (raw onset, see CLAUDE.md), key through `normalise_
 joined from the corpus's `tempos.csv` (the mixer's kick autocorrelation; DeepRhythm is not run).
 Every effnet vector is kept as `<embeddings_dir>/<track_id>.npy`, float16, one 1,280-vector per second
 of audio, so any span can be pooled later without running the model again. Plan and numbers:
-EMBEDDINGS.md; the decisions on old against new data: DATASET_STATE.md.
+docs/EMBEDDINGS.md; the decisions on old against new data: docs/DATASET_STATE.md.
 
     python -m src.features.track_features \
         --tracks raveform=data/djdata/raveform/tracks --tempos raveform=data/djdata/raveform/out/tempos.csv \

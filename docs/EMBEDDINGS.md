@@ -13,7 +13,7 @@ and deciding how the old and new data fit together. Numbers land here as each ph
   encoder trained from scratch, or effnet fine-tuned end to end, is not on the table at 15,000 pairs.
 - Key. essentia `edma` through `normalise_key()`. Root right about 3 of 4, mode unreliable in every
   detector tested. Planner uses key as a soft term, mixer ignores it. Not reopened without a new ear
-  result (`PLAN.md`, "Key, settled").
+  result (`docs/PLAN.md`, "Key, settled").
 - Tempo instrument. `audio_mixer._measure_tempo`, kick autocorrelation at the bar lag with a parabolic
   peak, checked by ear on real renders. DeepRhythm is a hint only.
 - Loudness, energy, onset. pyloudnorm integrated LUFS on mono doubled at 22,050; librosa RMS mean; raw
@@ -22,7 +22,7 @@ and deciding how the old and new data fit together. Numbers land here as each ph
 - A positive pair is two records adjacent in one mix, one pair per occurrence. False negatives (two
   records that would mix well but never met) are accepted.
 - Previews are not a substitute for full audio where full audio exists: 11 % of Raveform's previews are a
-  different version of the record (`DATASET_STATE.md`, "Do not use iTunes previews for Raveform").
+  different version of the record (`docs/DATASET_STATE.md`, "Do not use iTunes previews for Raveform").
 
 ## Phase 1. What exists, and whether it is right
 
@@ -46,7 +46,7 @@ against preview on the 5,989 tracks that have both) comes free in phase 3.
 Output: a tempo report here, and a corrected BPM column with its source.
 
 **Done 2026-10-07.** The check, the re-measure and the relabel, with their numbers, are in
-`DATASET_STATE.md` under the 2026-09-30 Raveform run ("Tempo check and relabel"). Outcome for this file:
+`docs/DATASET_STATE.md` under the 2026-09-30 Raveform run ("Tempo check and relabel"). Outcome for this file:
 `tempos.csv` holds the corrected BPM, 6,767 of 6,905 Raveform records trusted, 138 null; the DJ corpus is
 unchecked.
 
@@ -126,7 +126,7 @@ What the numbers say.
 
 ## Decisions on using the old and the new data
 
-Moved to `DATASET_STATE.md`, top section "How the old and the new data are used" (2026-10-07), because
+Moved to `docs/DATASET_STATE.md`, top section "How the old and the new data are used" (2026-10-07), because
 it covers the planner, the mixer and the transition model, not only the embeddings.
 
 ## Phase 4. Where to run what

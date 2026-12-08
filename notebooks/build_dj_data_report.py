@@ -789,7 +789,7 @@ for g in order:
 CH4_TEMPO = r"""
 # ---- played tempo by year, one line per genre ---------------------------------------------------------------------
 # drum and bass is left out: its measured track tempos sit at 127 to 132 BPM in 2014-15 and 2019-20 and at 172 in
-# 2016-18, a 3:4 fold in the readings, not the music (DATASET_STATE.md 2026-10-13); back once the tempos are checked
+# 2016-18, a 3:4 fold in the readings, not the music (docs/DATASET_STATE.md 2026-10-13); back once the tempos are checked
 ty = tempo[tempo.year.between(2012, 2026) & (tempo.genre7 != "drum and bass")].groupby(["genre7", "year"]).played_bpm.agg(["median", "size"]).reset_index()
 ty = ty[ty["size"] >= 30]
 order = [g for g in GENRES if (ty.genre7 == g).sum() >= 4]
