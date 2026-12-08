@@ -25,7 +25,7 @@ Detail never lives here.
 | every pairing model tried (which record follows which), what it saw, its numbers on the validation DJs | **`docs/PAIRING_EXPERIMENTS.md`** |
 | what decides the transition type and the cue points: the tests on the measured seams, the ear test of 2026-10-15, club against radio, the style groups of DJs and the design built on them | **`docs/TRANSITION_EXPERIMENTS.md`** |
 | a sentence to a set: the LLM that reads a request, its fields and rules, the golden set, Sonnet against Haiku | **`docs/REQUEST_PARSER.md`** |
-| a public demo: which music may be played, the sources counted, Mixcloud, the Free Music Archive test | **`docs/DEMO_MUSIC.md`** |
+| music with licences that allow remixing: the sources counted, the Free Music Archive test | **`docs/DEMO_MUSIC.md`** |
 | how to set the VM up, cookies, yt-dlp, the token server, the changing address | **`djdata_package/VM_SETUP.md`** |
 | ssh to the VM whatever its address is today (holds the instance id; set it to the new VM's) | `scripts/vm/vmssh` |
 | how to run the mixer end to end, the product side | **`README.md`** |
@@ -52,8 +52,8 @@ Current work, with what is open in each file:
 
 - The planned sets by ear: cuts (never first, two at most), time alone between transitions, runs of one
   type. `docs/TRANSITION_EXPERIMENTS.md`, "The design that follows", the open list.
-- A public demo: which music may be played, the Free Music Archive test (two sets waiting for Anas's
-  ear), Mixcloud, streaming while rendering. `docs/DEMO_MUSIC.md`.
+- Music with licences that allow remixing: the sources counted and the Free Music Archive test (two sets
+  waiting for Anas's ear), streaming while rendering. `docs/DEMO_MUSIC.md`.
 - The request parser has no API and no page yet. `docs/REQUEST_PARSER.md`, "Open".
 
 Never call the old dataset "the catalog". Say tracks, not records.

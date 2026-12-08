@@ -332,7 +332,7 @@ body 1.5 s. A 15.6 min mix = 192 s with everything local. Stretch is 80% and dep
 (track, target_bpm) so it is cacheable; `_prepare_track` is serial but independent so parallelisable.
 
 ## Services
-MLflow :5000 · Airflow :8080 (airflow/airflow) · W&B · S3 `aidj-telfy` (us-east-1, account telfy, use `AWS_PROFILE=telfy`; moved from `aidj-1` in the <old-account> account on 2026-11-12; the old ai-dj-data bucket was deleted 2026-09-12)
+MLflow :5000 · Airflow :8080 (airflow/airflow) · W&B · S3 `aidj-telfy` (us-east-1, account telfy, use `AWS_PROFILE=telfy`; moved from `aidj-1` in the old AWS account on 2026-11-12; the old ai-dj-data bucket was deleted 2026-09-12)
 
 ## Notes
 - `starting_time` rolls over hourly: if time_B < time_A → gap = (60−time_A)+time_B; skip pairs > 15 min

@@ -70,7 +70,7 @@ Rules that come from the bucket itself:
 - No versioning. An overwrite is final. A new run writes to a dated prefix first; the switch to the live
   prefix is a separate step after the counts match.
 - The VM role `aidj-eip` can list, read, copy and write on `aidj-telfy` and cannot delete. Deletes run from
-  the laptop with the `<old-account>` profile.
+  the laptop with the old account's profile.
 - `aws s3 sync` follows symlinks, so a dry run from a corpus folder lists the Fred links as missing
   files; they are not.
 - The run scripts sync `out/` only. `windows/` is synced by hand after a cut, or S3 holds the previous

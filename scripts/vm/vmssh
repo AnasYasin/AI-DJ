@@ -1,6 +1,6 @@
 #!/bin/bash
 # ssh to aidj-data by its CURRENT public IP (the gate rotates it), updating ~/.ssh/config as it goes.
-ip=$(aws ec2 describe-instances --profile <old-account> --region us-east-1 --instance-ids <instance-id> --query 'Reservations[0].Instances[0].PublicIpAddress' --output text 2>/dev/null)
+ip=$(aws ec2 describe-instances --profile "${AWS_PROFILE:?set AWS_PROFILE}" --region us-east-1 --instance-ids "${AIDJ_INSTANCE:?set AIDJ_INSTANCE to the instance id}" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text 2>/dev/null)
 [ -n "$ip" ] && [ "$ip" != "None" ] || { echo "vmssh: no public ip (instance stopped?)" >&2; exit 2; }
 cur=$(awk '/^Host aidj$/{f=1} f&&/HostName/{print $2; exit}' ~/.ssh/config)
 [ "$cur" != "$ip" ] && sed -i "/^Host aidj$/,/^Host /s/HostName $cur/HostName $ip/" ~/.ssh/config && ssh-keygen -R "$ip" >/dev/null 2>&1

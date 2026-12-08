@@ -608,7 +608,7 @@ first command on the VM is `djdata probe` (YouTube from a datacenter IP is the m
 VM `aidj-data` (c6i.4xlarge, us-east-1, 200 GB) launched and set up to the manifest step, then stopped (no Elastic IP: IP changes
 on start). YouTube from a datacenter IP is solved and verified on the laptop: incognito-exported cookie file + deno + yt-dlp[default]
 + player_client=default,web_embedded (yt-dlp issue 17389); config keys `download.cookies_file`, `download.youtube_player_client`;
-PR 7 merged. Old S3 bucket deleted, data copied to `aidj-1` (us-east-1, <old-account> account). Next: start instance, copy the
+PR 7 merged. Old S3 bucket deleted, data copied to `aidj-1` (us-east-1, old AWS account). Next: start instance, copy the
 cookie file, run the VM prompt (probe, smoke test), then `djdata run` tier 1 in tmux; qa.csv review; tier 2 by config.
 
 

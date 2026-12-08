@@ -220,3 +220,6 @@ logs/
 # djdata run roots (audio, state db)
 data/djdata/
 data/djdata_test/
+
+# private notes, never published
+docs/private/

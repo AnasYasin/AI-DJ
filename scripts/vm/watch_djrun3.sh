@@ -23,4 +23,4 @@ $SP/vmssh 'bash /tmp/stop_run.sh'
 rsync -a -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new" aidj:~/AI-DJ/data/djdata/djs/logs/djdata.log logs/djrun_tracks_vm_2026-09-24.log
 rsync -a -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new" aidj:~/AI-DJ/data/djdata/djs/state.sqlite data/djdata/djs/state.sqlite.vm-2026-09-24
 echo "results copied"
-aws ec2 stop-instances --profile <old-account> --region us-east-1 --instance-ids <instance-id> --query 'StoppingInstances[0].CurrentState.Name' --output text
+aws ec2 stop-instances --profile "${AWS_PROFILE:?set AWS_PROFILE}" --region us-east-1 --instance-ids "${AIDJ_INSTANCE:?set AIDJ_INSTANCE to the instance id}" --query 'StoppingInstances[0].CurrentState.Name' --output text

@@ -90,11 +90,9 @@ What it needs from the rest, so nothing built before it blocks it:
 
 ## 8. A public demo
 
-Anas, 2026-11-28: the project live on one of his domains for a portfolio and a LinkedIn post, a tracklist
-with audio on the page, users adding tracks, non-commercial. Which music may be played in public, the
-Free Music Archive test and what is not decided yet are in `docs/DEMO_MUSIC.md`. Pieces not started: an API
-around the request parser, the page, hosting on AWS (read the two AWS rule files first), a render path
-that streams while it renders.
+A page where a request becomes a tracklist with audio. It needs tracks whose licence allows remixing
+(`docs/DEMO_MUSIC.md` has the sources counted and the Free Music Archive test). Pieces not started: an API
+around the request parser, the page, hosting, a render path that streams while it renders.
 
 ## Ear test 2026-10-15: the cases items 1 and 3 must get right
 
