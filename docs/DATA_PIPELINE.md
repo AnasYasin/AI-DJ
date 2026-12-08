@@ -3,7 +3,7 @@
 ## Where the data is, and how a new VM gets it
 
 Every file of both corpora is on S3, laid out in `docs/DATA_ARCHITECTURE.md` under "S3, what is there". No VM
-exists between runs. A run starts a fresh instance (`djdata_package/VM_SETUP.md`, 200 GB disk, both corpora
+exists between runs. A run starts a fresh instance (`docs/private/VM_SETUP.md`, 200 GB disk, both corpora
 are about 145 GB), pulls what the run needs, and the instance is terminated after its new files are counted
 on S3. The corpus roots in the configs map to the prefixes one to one:
 
@@ -49,7 +49,7 @@ Three files per source say where in a track a seam happens. They are built in th
    DJ data is added, measure the floors again (the comment above `FLOOR` in the module says how they were
    chosen), because more deep DJs let a floor rise.
 
-What the machine needs beyond `VM_SETUP.md`: `beat-this==1.1.0`, `deeprhythm==0.0.13`, `nnAudio==0.3.3`.
+What the machine needs beyond `docs/private/VM_SETUP.md`: `beat-this==1.1.0`, `deeprhythm==0.0.13`, `nnAudio==0.3.3`.
 The segmenter falls back to librosa for BPM without a message when DeepRhythm is missing, so the driver
 loads both models once before the pool and stops if either fails. Workers that download the DeepRhythm
 checkpoint at the same time corrupt it (2 of 8 on 2026-11-13), which the same warm-up prevents.

@@ -259,7 +259,7 @@ milliseconds; the hard-negative search in Model A is a matrix product per genre.
 Laptop: the sources' `out/` tables, the dataset, the archive (1.4 GB, not on S3), `data/raw/previews`
 (28 GB), a sample of the DJ-data and Raveform tracks and windows. S3: all audio and tables of both measured
 sources, the previews, the old source's tables, the archive of the previous placement run (section above).
-No VM exists between runs; `djdata_package/VM_SETUP.md` sets one up and pulls the corpora from S3.
+No VM exists between runs; `docs/private/VM_SETUP.md` sets one up and pulls the corpora from S3.
 `data/interim` holds the raw scrape, the caches (`segments/`, `stretch/`), the preview stores, the
 enrichment tables and `old_sample_full/` (867 MB of fetched old records, not on S3).
 

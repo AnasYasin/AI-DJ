@@ -23,7 +23,7 @@ mixer renders; the nine type names are gone, replaced by measured moves plus a s
 recipe (`djdata types`). Both corpora were re-run on the VM with the new placement and types (2026-10-09 to 11; the run was OOM-killed twice
 and finished at 20:38 German time on 2026-10-11, how in the memory note `vm-run-restart-2026-10-10`): DJ corpus 2,617 seams
 measured and typed, 21 windows over 50 minutes left out as not transitions (`data/djdata/djs/out/measure_big_windows_2026-10-11.csv`),
-Raveform 5,060. The tables are on the laptop and S3; the run before the fix is in `s3://aidj-telfy/archive/2026-10-09_old_placement/`. There is no VM: `aidj-data` is terminated, every file is on S3 (`DATA_ARCHITECTURE.md`, "S3, what is there"), and the next one is set up from `djdata_package/VM_SETUP.md` and pulls the corpora from S3. Current work: the
+Raveform 5,060. The tables are on the laptop and S3; the run before the fix is in `s3://aidj-telfy/archive/2026-10-09_old_placement/`. There is no VM: `aidj-data` is terminated, every file is on S3 (`DATA_ARCHITECTURE.md`, "S3, what is there"), and the next one is set up from `docs/private/VM_SETUP.md` and pulls the corpora from S3. Current work: the
 DJ data report notebook (`DJ_DATA_REPORT.md`, read its "State, 2026-10-13" section first): rebuilt on 2026-10-13 around
 eight findings, chapters 1 to 7 drafted, the appendix not written; two enrichment passes (Spotify release years, Last.fm
 listeners) fill two charts in the background; training decisions wait for the analysis. `SYSTEM_OVERVIEW.md` holds the

@@ -26,7 +26,7 @@ Detail never lives here.
 | what decides the transition type and the cue points: the tests on the measured seams, the ear test of 2026-10-15, club against radio, the style groups of DJs and the design built on them | **`docs/TRANSITION_EXPERIMENTS.md`** |
 | a sentence to a set: the LLM that reads a request, its fields and rules, the golden set, Sonnet against Haiku | **`docs/REQUEST_PARSER.md`** |
 | music with licences that allow remixing: the sources counted, the Free Music Archive test | **`docs/DEMO_MUSIC.md`** |
-| how to set the VM up, cookies, yt-dlp, the token server, the changing address | **`djdata_package/VM_SETUP.md`** |
+| how to set the VM up for a data run | `docs/private/VM_SETUP.md` (a private runbook, kept out of the repository) |
 | ssh to the VM whatever its address is today (holds the instance id; set it to the new VM's) | `scripts/vm/vmssh` |
 | how to run the mixer end to end, the product side | **`README.md`** |
 | old session records and superseded notes, kept whole with their dates | `docs/notes-archive/` |
