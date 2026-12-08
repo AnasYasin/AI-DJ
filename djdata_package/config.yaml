@@ -32,7 +32,7 @@ workers:
 download:
   mix_format: "bestaudio[protocol=http]/bestaudio"   # SoundCloud progressive mp3 first
   track_format: "bestaudio[ext=m4a]/bestaudio"
-  cookies_file: null           # Netscape cookies file exported from an incognito YouTube login (see VM_SETUP.md)
+  cookies_file: null           # Netscape cookies file exported from an incognito YouTube login (see docs/private/VM_SETUP.md)
   youtube_player_client: "default,web_embedded"   # verified from the VM 2026-09-13; the default client alone fails with cookies (issue 17389); needs deno + yt-dlp[default]
   min_interval_s: 20           # one track download start per 20 s across workers (180/h; yt-dlp wiki: guest limit ~300/h)
   block_wait_s: 900            # after a YouTube 403/429 block: pause all track downloads, probe every 15 min

@@ -13,7 +13,7 @@ and deciding how the old and new data fit together. Numbers land here as each ph
   encoder trained from scratch, or effnet fine-tuned end to end, is not on the table at 15,000 pairs.
 - Key. essentia `edma` through `normalise_key()`. Root right about 3 of 4, mode unreliable in every
   detector tested. Planner uses key as a soft term, mixer ignores it. Not reopened without a new ear
-  result (`PLAN.md`, "Key, settled").
+  result (`docs/PLAN.md`, "Key, settled").
 - Tempo instrument. `audio_mixer._measure_tempo`, kick autocorrelation at the bar lag with a parabolic
   peak, checked by ear on real renders. DeepRhythm is a hint only.
 - Loudness, energy, onset. pyloudnorm integrated LUFS on mono doubled at 22,050; librosa RMS mean; raw
@@ -22,7 +22,7 @@ and deciding how the old and new data fit together. Numbers land here as each ph
 - A positive pair is two records adjacent in one mix, one pair per occurrence. False negatives (two
   records that would mix well but never met) are accepted.
 - Previews are not a substitute for full audio where full audio exists: 11 % of Raveform's previews are a
-  different version of the record (`DATASET_STATE.md`, "Do not use iTunes previews for Raveform").
+  different version of the record (`docs/DATASET_STATE.md`, "Do not use iTunes previews for Raveform").
 
 ## Phase 1. What exists, and whether it is right
 
@@ -46,7 +46,7 @@ against preview on the 5,989 tracks that have both) comes free in phase 3.
 Output: a tempo report here, and a corrected BPM column with its source.
 
 **Done 2026-10-07.** The check, the re-measure and the relabel, with their numbers, are in
-`DATASET_STATE.md` under the 2026-09-30 Raveform run ("Tempo check and relabel"). Outcome for this file:
+`docs/DATASET_STATE.md` under the 2026-09-30 Raveform run ("Tempo check and relabel"). Outcome for this file:
 `tempos.csv` holds the corrected BPM, 6,767 of 6,905 Raveform records trusted, 138 null; the DJ corpus is
 unchecked.
 
@@ -94,7 +94,7 @@ patches stay on disk for all tracks or only the means are kept.
 techno 108, trance 87, house 79, drum and bass 79, deep house 20). Full tracks on the VM, 6 spawn
 processes, 1,588 s, 1.6 s per track. Previews on the laptop, 3 processes, 1.0 s per track. Outputs:
 `data/interim/embedding_sample/` (report, sample table, seam list), the test script `scripts/features/embedding_tests.py`,
-`s3://aidj-1/djdata/features/` (the 977 patch files, the sample table, the report).
+`s3://aidj-telfy/djdata/features/` (the 977 patch files, the sample table, the report).
 
 **Results, raw cosine on frozen discogs-effnet, no training.** Negatives are one random track per
 seam from another seam, same genre or other genre. 500 positives, so the AUC's standard error is
@@ -126,7 +126,7 @@ What the numbers say.
 
 ## Decisions on using the old and the new data
 
-Moved to `DATASET_STATE.md`, top section "How the old and the new data are used" (2026-10-07), because
+Moved to `docs/DATASET_STATE.md`, top section "How the old and the new data are used" (2026-10-07), because
 it covers the planner, the mixer and the transition model, not only the embeddings.
 
 ## Phase 4. Where to run what
@@ -136,7 +136,7 @@ it covers the planner, the mixer and the transition model, not only the embeddin
   installed in its `aidj` environment on 2026-10-07. The 20-track timing below put a full track at
   4.8 s in one process, so the full run is 4 to 6 h at 4 to 8 processes and the GPU path
   (`DiscogsEmbedderGPU`) is not needed.
-- Audio reaches any VM from S3 (`s3://aidj-1/djdata/tracks/`, `s3://aidj-1/djdata_djs/tracks/`), never
+- Audio reaches any VM from S3 (`s3://aidj-telfy/djdata/tracks/`, `s3://aidj-telfy/djdata_djs/tracks/`), never
   from the laptop. Previews stay on the laptop and are embedded there.
 
 **20-track timing, 2026-10-07, CPU VM, one process.** Mean track 6.2 min. Decode to 16 kHz 1.1 s,
@@ -183,8 +183,8 @@ fetched and verified at all, which is the cost of ever replacing the previews wi
 **Started 2026-10-07 01:06 UTC** on the CPU VM, `~/AI-DJ/run_track_features_2026-10-07.sh` in tmux
 `trackfeat`: Raveform then the DJ corpus, 6 spawn processes, the 977 sample tracks resumed. One table
 per corpus at `data/djdata/<corpus>/out/track_features.parquet`, vectors at
-`data/djdata/<corpus>/embeddings/`. At the end the script syncs to `s3://aidj-1/djdata/` and
-`s3://aidj-1/djdata_djs/` (same layout) and shuts the VM down, which the seam-run scripts did not.
+`data/djdata/<corpus>/embeddings/`. At the end the script syncs to `s3://aidj-telfy/djdata/` and
+`s3://aidj-telfy/djdata_djs/` (same layout) and shuts the VM down, which the seam-run scripts did not.
 Expected about 5.5 h. The sample's S3 copy under `djdata/features/` is superseded by this and can go
 once the sync is checked.
 

@@ -11,7 +11,7 @@ on the laptop; tables in `reports/pairing_yardstick_2026-10-13*.csv`.
 **Data.** `data/dataset/2026-10-14/`: 37,612 tracks with features, 65,513 plays from 459 DJs. Pairs are
 two consecutive plays in one mix, same genre, both with features. Training pairs come from the
 training DJs (60,000 sampled); validation pairs from the 58 validation DJs, whole DJs the models never
-saw (`split`, `DATA_ARCHITECTURE.md`): 6,297 pairs, of which 2,594 from the measured sources (Raveform,
+saw (`split`, `docs/DATA_ARCHITECTURE.md`): 6,297 pairs, of which 2,594 from the measured sources (Raveform,
 DJ data), where the pair is a seam that was heard.
 
 **Negatives.** Random records the planner could have chosen instead: same genre, BPM within 5 %, another

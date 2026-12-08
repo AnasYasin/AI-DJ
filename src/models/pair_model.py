@@ -1,7 +1,7 @@
 """
 The pair model: the planner's one learned score for "record B after record A, given the set so far".
 
-Shape (chosen on the validation DJs, PAIRING_EXPERIMENTS.md):
+Shape (chosen on the validation DJs, docs/PAIRING_EXPERIMENTS.md):
 
     record encoder   FC 1,305 → 512, batch normalisation, ReLU, dropout, FC 512 → 128; one per record
     context vector   mean of the encoded records in the set so far (the last CTX_LEN)

@@ -38,7 +38,7 @@ Anas on 2026-10-07 ("jumping straight to training decisions will not be right").
   five-longest table, the per-genre signature grid.
 
 **To improve.**
-- Drum and bass tempos fold (127 / 172 / 132 BPM by year); out of the tempo chart until checked (`DATASET_STATE.md`).
+- Drum and bass tempos fold (127 / 172 / 132 BPM by year); out of the tempo chart until checked (`docs/DATASET_STATE.md`).
 - The fame and age charts carry a fraction until the passes finish; Spotify is locked out until 03:20 on 2026-10-14.
 - The techno favourites were Charlotte de Witte's repertoire; if favourites return, a DJ's own records need a rule.
 - The DJ-corpus transition reads lean on tension and slam; the 24-clip ear set (`data/external/ear_test/types_2026-10-13/`)
@@ -48,7 +48,7 @@ Anas on 2026-10-07 ("jumping straight to training decisions will not be right").
 **Done late on 2026-10-13.** The most played tracks per genre are back as tables (twenty per genre, sets and DJ count
 beside each) after the shared-pairs chart; "track" replaces "record" on the page; the headlines are plain claims
 ("DJs do not share their tracks", "Where tracks are shared, it is between two DJs, not across a genre"); the chapter 1
-table labels are capitalised; the chart header text is a point bigger; `SYSTEM_OVERVIEW.md` written (the system as it
+table labels are capitalised; the chart header text is a point bigger; `docs/SYSTEM_OVERVIEW.md` written (the system as it
 runs, per stage: planned at the start, what is there, planned next).
 
 **Remaining.**
@@ -57,7 +57,7 @@ runs, per stage: planned at the start, what is there, planned next).
 - Spotify release-year pass: locked out until 03:20 German time 2026-10-14; one probe, then resume at 1 call a second
   (`scripts/enrich/spotify_release_years.py`, 498 of about 45,000 done). Last.fm pass running at 1 call a second,
   `scripts/enrich/lastfm_artist_listeners.py`; both charts fill in on the next build, no code change.
-- Drum and bass tempo fold to separate before it returns to the tempo chart (`DATASET_STATE.md`, 2026-10-13).
+- Drum and bass tempo fold to separate before it returns to the tempo chart (`docs/DATASET_STATE.md`, 2026-10-13).
 - Club-against-radio chart is tall; a cast-only version may read better.
 - The appendix: method and trust, where the sets came from, limitations, the findings file.
 - The one-page-per-DJ layout, if wanted.
@@ -99,7 +99,7 @@ Build: `conda activate aidj && python notebooks/build_dj_data_report.py` (about 
 - Club and radio are pooled in chapter 2 onward (Anas, 2026-10-08); chapter 1 keeps the split to show where
   the sets come from.
 - Playback speed and played BPM come from Raveform transitions only (Anas, 2026-10-08): the DJ corpus speeds
-  fail a beat-match check (`DATASET_STATE.md`, 2026-10-08). The appendix says so; no chart names a source.
+  fail a beat-match check (`docs/DATASET_STATE.md`, 2026-10-08). The appendix says so; no chart names a source.
 - The transition cards (2026-10-09, after six rounds with Anas). One card per mixer type: on the left the rule as
   sentences with the real numbers from `RECIPES` and `LEAD` (Volume, EQ, Filter, Length; no "the data will decide",
   no "Lead" row; bass swaps are one bar because the mixer snaps them); on the right Spotify's picture: outgoing
@@ -115,7 +115,7 @@ Build: `conda activate aidj && python notebooks/build_dj_data_report.py` (about 
 - No medians for a DJ (Anas, 2026-10-12). A per-DJ chart shows the whole distribution of a length or a move, because
   a DJ like Fred again.. does two things (slams of a few bars and layers of 64 bars or more) and a median describes
   neither. Per-genre charts may keep median and middle half. The same rule binds the DJ profiles and the transition
-  model (`DATASET_STATE.md`, decisions section).
+  model (`docs/DATASET_STATE.md`, decisions section).
 - Static matplotlib with seaborn, one style: dark card, monospace, two hues (muted grey for one thing,
   cyan for the other, orange only for "more"), thin marks, no legends (the colour key is a line of
   coloured words under the title), the same header on every chart (title, one grey line, key),
@@ -159,13 +159,13 @@ cut (38 % and 33 %) far more than Raveform (15 % and 19 %); whether that is the 
 ## PENDING, waiting on the VM run (written 2026-10-09, late evening; pick up here)
 
 **Status 2026-10-12.** Steps 1 to 3 below are done: the tables landed (2026-10-11), the checks passed (beat-match median
-0.05 %, `DATASET_STATE.md` 2026-10-11 section), the DJ corpus is back in the pool and chapter 2 is rebuilt. The Raveform
+0.05 %, `docs/DATASET_STATE.md` 2026-10-11 section), the DJ corpus is back in the pool and chapter 2 is rebuilt. The Raveform
 `dj` column held dates again after the re-export and was fixed at the root (plays and seams) on 2026-10-12. The 14 long windows under 50 minutes were measured on 2026-10-12 (DJ corpus 2,617 rows), the VM is OFF. Open: Anas's
 ear check of the 12 signature clips, the cast (draft `DJ_CAST` in the builder, nine names), then chapters 3 to 5 (the overlap chart is
 now design B, dot strips, from `reports/overlap_designs.html`; the scratch file can go).
 
 **Why the notebook is stopped.** Both seam corpora are being re-run on the VM (`scripts/vm/rerun_placement_2026-10-09.sh`,
-tmux `rerun`, VM `<instance-id>`; what runs and where it lands is in `DATASET_STATE.md` 2026-10-08/09 and the memory
+tmux `rerun`, VM `<instance-id>`; what runs and where it lands is in `docs/DATASET_STATE.md` 2026-10-08/09 and the memory
 note `vm-rerun-2026-10-09`). Until it ends, the laptop's Raveform `labels.csv`, `types.csv` and `seams_index.csv` are
 provisional (new label and types code on the old measures) and the DJ corpus has no signatures at all, because its record
 placement was wrong on key-locked records and every stage after locate runs again. The seven DJ-corpus DJs (Amelie Lens,
@@ -174,12 +174,12 @@ transitions, so the cast below cannot be chosen until their moves are known. At 
 stage had placed 28 of 286 mixes at about 72 minutes per mix on 16 workers, so the whole run ends late on 2026-10-09 at the
 earliest. After that, in order:
 
-1. Pull the tables. `aws s3 sync s3://aidj-1/djdata_djs/out/ data/djdata/djs/out/` and
-   `aws s3 sync s3://aidj-1/djdata/out/ data/djdata/raveform/out/`. Then stop the VM.
+1. Pull the tables. `aws s3 sync s3://aidj-telfy/djdata_djs/out/ data/djdata/djs/out/` and
+   `aws s3 sync s3://aidj-telfy/djdata/out/ data/djdata/raveform/out/`. Then stop the VM.
 2. Verify, before any chart. DJ-corpus beat-match mismatch on blends (record BPM times speed must agree on both sides of a
    blend; target a median under 0.1 %, the old run read 0.82 %), the `mode` share in `plays.csv` (how many records matched
    key-locked), the Raveform signature counts against the provisional ones in the section above (centre swap 2,001, tension
-   625, cut 600, late swap 457, end swap 436, loop 37), and the render test from `DATASET_STATE.md` 2026-10-09 if the code
+   625, cut 600, late swap 457, end swap 436, loop 37), and the render test from `docs/DATASET_STATE.md` 2026-10-09 if the code
    changed. Then a 12-clip ear check of placement and signatures. If a check fails, stop and say so; nothing below is built
    on a failed table.
 3. In the builder, put the DJ corpus back into the pool (`ok` is `rv` only today; make it `seams`, both corpora, with the

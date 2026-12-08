@@ -570,6 +570,10 @@ choices are taken). Everything downstream deterministic; templates are examples 
 Named tracks fuzzy-matched to the catalog and pinned into slots; tracks outside the catalog via add-track-by-name (iTunes preview lookup →
 features → fetch). Test: plan diffs template vs vague; one prompt with two profiles → visibly different plans.
 
+Status 2026-12-08: the prompt-to-arguments part is built (`src/intent/request.py`, `make_mix --prompt`), with genre, DJs, energy, shape,
+transitions, tempo and length, at most two questions, and a golden set of 59 cases. Named tracks, the surprise knob and FastAPI are not.
+Detail in `docs/REQUEST_PARSER.md`.
+
 **Step 10 — Gimmicks.** Small library of moves (volume cut/stutter, spinback, echo-out, filter sweep, a cappella drop, bass drop-out) as
 options on any recipe, role/profile-gated, measured from mixes where step 5 can see them, otherwise ear-tuned. Last.
 
@@ -604,7 +608,7 @@ first command on the VM is `djdata probe` (YouTube from a datacenter IP is the m
 VM `aidj-data` (c6i.4xlarge, us-east-1, 200 GB) launched and set up to the manifest step, then stopped (no Elastic IP: IP changes
 on start). YouTube from a datacenter IP is solved and verified on the laptop: incognito-exported cookie file + deno + yt-dlp[default]
 + player_client=default,web_embedded (yt-dlp issue 17389); config keys `download.cookies_file`, `download.youtube_player_client`;
-PR 7 merged. Old S3 bucket deleted, data copied to `aidj-1` (us-east-1, <old-account> account). Next: start instance, copy the
+PR 7 merged. Old S3 bucket deleted, data copied to `aidj-1` (us-east-1, old AWS account). Next: start instance, copy the
 cookie file, run the VM prompt (probe, smoke test), then `djdata run` tier 1 in tmux; qa.csv review; tier 2 by config.
 
 
@@ -721,7 +725,7 @@ Full detail of the session that produced these numbers is in `SESSION_2026-09-22
 
 This section is the whole plan for turning mix audio and track audio into DJ profiling data, and for
 running the same code over Raveform and over Fred. It records what exists and is proved, what exists
-and is not proved, what is dead, and the order of work. Read `DATA_ARCHITECTURE.md` section 9 for the
+and is not proved, what is dead, and the order of work. Read `docs/DATA_ARCHITECTURE.md` section 9 for the
 folder and table layout that goes with it.
 
 ## What the pipeline is for
@@ -863,7 +867,7 @@ control floor and the separation that produced its numbers.
 Steps 1 to 6 of the order below are done on the laptop, on the development sample, three passes, and
 the pass-three clips were right by Anas's ear. The locator test became the cut audit, which runs on
 every seam. Step 7 (Raveform) is built and tested on synthetic data, not run. Step 8 (Fred) is next,
-then the VM run over the 281 mixes. Numbers and findings in `DATASET_STATE.md`, how to run and use it
+then the VM run over the 281 mixes. Numbers and findings in `docs/DATASET_STATE.md`, how to run and use it
 in `START_HERE.md`.
 
 ## Order of work
@@ -885,9 +889,9 @@ in `START_HERE.md`.
 - The laptop holds no Fred audio. No mixes, no segments, no tracks. Everything is on the VM.
 - VM has the four sources as m4a. The 108.5 h marathon is confirmed by ffprobe. 42 segments, 63 h,
   18 solo.
-- VM has 314 of the 316 tour-mix track files. The 439 of 532 figure in `FRED_AGAIN_SETS.md` is stale.
+- VM has 314 of the 316 tour-mix track files. The 439 of 532 figure in `docs/FRED_AGAIN_SETS.md` is stale.
 - Only Vancouver is proved, from marathon segment 19. Ten cities unproved. Two standalone sets unmatched.
-- `FRED_AGAIN_SETS.md` calls j9EkAYdouyM the Vancouver video. Its own title says HydeFM San Francisco.
+- `docs/FRED_AGAIN_SETS.md` calls j9EkAYdouyM the Vancouver video. Its own title says HydeFM San Francisco.
 - The 49 existing Fred seams come from four non-tour mixes fetched by an unchecked title search.
 - Two more Fred videos, dWue64QOBfs and vwzl-SWu3mc, have metadata on the VM, no audio, and appear in
   no doc.

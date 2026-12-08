@@ -1,12 +1,12 @@
 # ── existing infrastructure ────────────────────────────────────────────────────
 awscli
-mkdocs
 nodriver
 pandas>=2.0.0
 pip
 pytest
 pytest-asyncio         # needed for async test functions
 python-dotenv
+anthropic
 ruff==0.16.6            # pinned: CI and local must lint with the same version
 
 # ── audio processing ───────────────────────────────────────────────────────────

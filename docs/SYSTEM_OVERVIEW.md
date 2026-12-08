@@ -2,8 +2,8 @@
 
 This page is the system as it runs now. Every stage has the same three parts, in this order: what was planned at the
 start of the project, what is there right now, and what is planned next. Where a stage is a rule, it says rule; where it
-is a model, it says what the model is, what it was trained on and what it scored. The ten-step plan is `PLAN.md`; the
-gotchas and the constants are in `CLAUDE.md`; the data is in `DATASET_STATE.md`.
+is a model, it says what the model is, what it was trained on and what it scored. The ten-step plan is `docs/PLAN.md`; the
+gotchas and the constants are in `CLAUDE.md`; the data is in `docs/DATASET_STATE.md`.
 
 ## The flow in one picture
 
@@ -33,11 +33,14 @@ for a 2 am peak" becomes the fields below. Never built.
 
 ### What is there now
 
+2026-12-08: a sentence is read by an LLM and becomes the `make_mix` arguments (`make_mix --prompt`,
+`src/intent/request.py`, `docs/REQUEST_PARSER.md`). No FastAPI service. The paragraph below is the state of 2026-10-13.
+
 Ten flags on the command line.
 
 | flag | example | what it means |
 |---|---|---|
-| `--genre` | techno | one of techno, tech house, house, trance, drum and bass, melodic house. A record's genre is the genre of the 1001tracklists set it was first listed in; 882 records sit in sets of two genres and carry one (`DATASET_STATE.md`, TO DO of 2026-10-09). |
+| `--genre` | techno | one of techno, tech house, house, trance, drum and bass, melodic house. A record's genre is the genre of the 1001tracklists set it was first listed in; 882 records sit in sets of two genres and carry one (`docs/DATASET_STATE.md`, TO DO of 2026-10-09). |
 | `--bpm` | 134 142 | a range in beats per minute. Only records whose catalog BPM lies inside it enter the pool. The range is kept about 6 % wide because the mixer stretches every record to one tempo and refuses a stretch over 8 %. |
 | `--curve` | peak | the energy shape of the set, a formula over the slot position 0 to 1: build rises straight, peak rises to 0.85 of the set and falls, wave is a sine, chill stays at 0.15 to 0.25, arc rises and falls. Its value at a slot is the slot's energy target, 0 to 1. |
 | `--n` | 6 | records in the set |
@@ -75,7 +78,7 @@ for key.
 
 ### What is there now
 
-`data/dataset/<date>/tracks.parquet`, 37,612 records from the three sources (`DATA_ARCHITECTURE.md`): 25,459 old
+`data/dataset/<date>/tracks.parquet`, 37,612 records from the three sources (`docs/DATA_ARCHITECTURE.md`): 25,459 old
 records measured on the 30 s preview (`audio = preview`) and 12,153 Raveform and DJ-data records measured on the full
 track (`audio = full`; a record in both keeps the full row). Per record: a 1,280-dimensional discogs-effnet embedding, BPM
 with its source, key normalised to sharps, energy, loudness in LUFS, onset strength (stored raw, compared normalised, see
@@ -92,7 +95,7 @@ A record named "ID" or "Unknown" is dropped (238 catalog-wide) because it can ne
 
 Beside the catalog, since October: 12,211 records with full audio from the two seam corpora, embedded over the whole
 track with one vector per second kept as patches, tempo measured by the mixer's own kick autocorrelation and checked
-against Raveform's beat annotations, key on the full track (`EMBEDDINGS.md`). On 150 old records fetched in full, the
+against Raveform's beat annotations, key on the full track (`docs/EMBEDDINGS.md`). On 150 old records fetched in full, the
 preview BPM was within 2 % on 81 %, the key right on 69 %, loudness and energy off by half the spread between records.
 These rows are in the pool since 2026-10-13.
 
@@ -129,7 +132,7 @@ given the set so far.
   source's plays from `data/dataset/2026-10-14/`, split by whole DJ.
 - On 58 validation DJs never seen in training, 6,305 pairs, 100 feasible candidates each: AUC 0.876, the true next record
   in the top 10 for 0.649 of pairs, median rank 5. The raw effnet cosine gives 0.310 in the top 10, the old Model A
-  retrained 0.285, a GBM on rich pair features 0.572. Every model tried is in `PAIRING_EXPERIMENTS.md`.
+  retrained 0.285, a GBM on rich pair features 0.572. Every model tried is in `docs/PAIRING_EXPERIMENTS.md`.
 - The model is only valid inside the feasible set it was trained on. Given candidates of any BPM it puts far-BPM records
   first (4.6 % of its top 10 within 5 % BPM, against 46.8 % of the candidates), so the BPM veto is part of the model.
 
@@ -156,8 +159,8 @@ percentile and sit at the 50th to 56th. The transitions and cue points need work
 ### Planned next
 
 The chill curve's range moved up toward where real sets open, waiting on Anas's numbers. A club or radio setting on the
-request, measured on the mix titles (`TODO.md` item 2). Per-DJ profiles as planner input, after the transition tables
-exist (`TODO.md` item 4). Profiles carry the DJ's whole distribution, never a median (Anas, 2026-10-12).
+request, measured on the mix titles (`docs/TODO.md` item 2). Per-DJ profiles as planner input, after the transition tables
+exist (`docs/TODO.md` item 4). Profiles carry the DJ's whole distribution, never a median (Anas, 2026-10-12).
 
 ## 4. The fetcher
 
@@ -274,7 +277,7 @@ signatures have not been checked by ear; 24 clips wait for that.
 
 ### Planned next
 
-**Measured 2026-10-15, before building it** (`TRANSITION_EXPERIMENTS.md`). From the two records' whole-track features
+**Measured 2026-10-15, before building it** (`docs/TRANSITION_EXPERIMENTS.md`). From the two records' whole-track features
 the transition type is not predictable on unseen DJs: 0.41 accuracy, the same as always guessing the most common type,
 and the mixer's rules match the DJ's real choice on 0.25 of seams. With the DJ known, the DJ's own most common type
 gives 0.51. The state of both records at the cue points (band levels, build-up, repetition, mids) adds nothing in
@@ -329,4 +332,4 @@ the render changed for it.
 ## Agreed order of the next work (2026-10-12)
 
 Step 6 first, Step 4 beside it when a retrain comes up, then Steps 2 and 3, then 7, 8, 9, 10. The DJ data report
-(`DJ_DATA_REPORT.md`) is the analysis that precedes the training decisions.
+(`docs/DJ_DATA_REPORT.md`) is the analysis that precedes the training decisions.
