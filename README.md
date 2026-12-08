@@ -34,6 +34,9 @@ real DJ mixes → measured tracks and transitions → pair model → set plan
   techno DJs who blend for long and techno DJs who cut. A set asked for in a style takes its tracks
   from what those DJs play, and its share of each transition type, its overlap lengths and its play
   times from their measured sets.
+- **Request.** An LLM reads a sentence and fills the set's attributes in words (genre, DJ, energy,
+  shape, transitions, tempo, length). Code turns the words into numbers from the measured style
+  groups. 59 test conversations guard it.
 - **Fetcher.** Copies held tracks from disk or S3 and downloads the rest from YouTube. A download is
   kept only when its fingerprint matches the track's own preview.
 - **Mixer.** Plays a phrase-aligned section of each track, picks a transition type, aligns the beats
@@ -57,12 +60,19 @@ python -m scripts.make_mix --genre techno --style blend cut --n 8 --out mix.flac
 python -m scripts.make_mix --dj "fred again" --n 6 --out mix.flac
 ```
 
+From a sentence. It asks up to two questions, says what it is building, then builds it
+(needs `ANTHROPIC_API_KEY` in `.env`):
+
+```bash
+python -m scripts.make_mix --prompt "a techno mix for a party" --out mix.flac
+```
+
 Each stage also runs alone: `src.models.predict_model`, `src.data.track_fetcher`,
 `src.audio.audio_mixer`.
 
 ## Not built yet
 
-- A natural-language prompt and an API
+- An API and a web page for the prompt
 - A critic that judges a rendered transition
 - A club or radio setting
 - A named DJ's stops and restarts between tracks, and cue points learned per track

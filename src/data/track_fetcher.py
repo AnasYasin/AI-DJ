@@ -62,6 +62,8 @@ HELD = {  # source -> (local tracks folder, S3 prefix)
     "raveform": (Path("data/djdata/raveform/tracks"), "s3://aidj-telfy/djdata/tracks/"),
     "djs": (Path("data/djdata/djs/tracks"), "s3://aidj-telfy/djdata_djs/tracks/"),
     "old": (Path("data/djdata/old/tracks"), "s3://aidj-telfy/djdata_old/tracks/"),
+    # Free Music Archive, licences that allow remixing (scripts/experiments/fma_poc.py); not on S3 yet
+    "fma": (Path("data/djdata/fma/tracks"), "s3://aidj-telfy/djdata_fma/tracks/"),
 }
 
 # ── Gates ──────────────────────────────────────────────────────────────────────

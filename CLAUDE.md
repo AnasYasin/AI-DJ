@@ -68,6 +68,13 @@ python -m scripts.make_mix --dj "fred again" --n 6 --out mix.flac               
 python -m scripts.make_mix --genre house --style auto --energy 0.9 --n 6 --out mix.flac   # the genre's groups
 python -m scripts.make_mix --genre techno --style blend cut --n 8 --out mix.flac     # two groups by weight
 ```
+From a sentence (2026-12-08, `REQUEST_PARSER.md`): `python -m scripts.make_mix --prompt "a techno mix for a party" --out mix.flac`.
+An LLM (Sonnet 5.5) fills genre, DJs, energy, shape, transitions, tempo and length in words, asks at most two
+questions, and `resolve` turns the words into the arguments above from the group table.
+
+Cuts in a planned set (Anas, 2026-12-01): never at the first join (`plan_mix`), at most `MAX_CUTS` = 2 a set
+(`set_plan.py`), and only where the plan puts one (`planned_type` no longer turns a planned blend into a cut).
+
 `--dj`, `--style` or `--group` switch the planned path on: `pick_styles` and `set_plan`
 (`src/models/set_plan.py`) → `plan_mix` (style pool, `join_fit`) → `render_mix(seam_plan=...)`. Without them
 the legacy planner and mixer run exactly as before. **Design changes go beside the legacy code, behind the
@@ -84,7 +91,7 @@ Phase 8    ✅ src/models/predict_model.py    beam-search planner
 Phase 8a   ✅ src/data/track_fetcher.py      plan → verified full audio
 Phase 8b   ✅ src/audio/audio_mixer.py       stereo render
 Phase 9    ▶  mix_profiler.py done; dj_profiler.py + dj_profiles.json NOT built
-Phase 10      intent parser + FastAPI — NOT built. No NL input; everything is CLI args.
+Phase 10   ▶  src/intent/request.py: a sentence → make_mix arguments (`--prompt`, REQUEST_PARSER.md). FastAPI NOT built.
 ```
 Also missing: Model C transition critic, mix-audio corpus (5,652 URLs collected, unused),
 learned cue points, overlays ("w/" tracks).
@@ -329,6 +336,6 @@ MLflow :5000 · Airflow :8080 (airflow/airflow) · W&B · S3 `aidj-telfy` (us-ea
 
 ## Notes
 - `starting_time` rolls over hourly: if time_B < time_A → gap = (60−time_A)+time_B; skip pairs > 15 min
-- `tests/conftest.py` — `tmp_audio_file` fixture (sine wave WAV). 265 tests in tests/, 115 in djdata_package/tests/ (2026-10-15), ruff clean.
+- `tests/conftest.py` — `tmp_audio_file` fixture (sine wave WAV). 286 tests in tests/ (9 opt-in by marker, among them the live LLM golden set, `-m api`), 115 in djdata_package/tests/ (2026-12-08), ruff clean.
 - `test_stretch_uses_the_r3_engine` fails on the laptop only: `data/interim/stretch/` holds a cached stretch of the test's own input, so `_stretch` returns it and never calls the mocked rubberband. CI has no cache. Checked 2026-09-28.
 - S3 sync: `aws s3 sync data/processed/ s3://aidj-telfy/processed/`; the dataset and the archive go to `s3://aidj-telfy/dataset/<date>/` and `archive/<date>/`

@@ -118,7 +118,8 @@ other genres would settle it, and they need their records pulled the same way.
 Discussed with Anas and built between 2026-11-18 and 2026-11-25. One command now plans, fetches and mixes
 a set in the style of real DJs: `make_mix --dj "fred again"`, `--genre house --style auto --energy 0.9`,
 `--genre techno --style blend cut`, `--group "techno blend"`. Without `--dj`, `--style` or `--group` the
-legacy system runs, unchanged. Nothing reads a prompt yet. The arguments are the fields a model will fill.
+legacy system runs, unchanged. Since 2026-12-08 a sentence fills these arguments (`make_mix --prompt`,
+`REQUEST_PARSER.md`).
 
 How it runs. `pick_styles` (`src/models/set_plan.py`) turns the request into one or more styles with
 weights. `set_plan` gives the set a budget of seams in the styles' shares, each seam whole from one style,
@@ -196,6 +197,29 @@ Heard by Anas on the rendered sets, what was measured, and what it changed. Each
   one song against its own remix or second version and 7 more are a related pair, so his long blend is
   mostly a version pair. The planner does not pair versions yet.
 
+- 2026-11-25, "why only cut and blend", his end swap was missing. End swap is 10 % of Fred again's joins
+  (3 seams) and his group `house cut` holds 10 of that type, under `MIN_ROW_SEAMS` (15), so the row was
+  left out. A named DJ now keeps a type they have done `MIN_OWN_SEAMS` (3) times, with the group's recipe.
+  A ten-track set of his plans 1 end swap since.
+- 2026-11-25, the Fred again sets after all of the above: "not good enough ... the selected track pairs
+  and the transitions both". Anas: judge the whole system first, DJ profiling after. The techno and house
+  sets that followed (`system_2026-11-25h/techno_club.flac`, `system_2026-11-28/house.flac`,
+  `techno_fast.flac`) "are ok and we can improve it but it proves the design end-to-end".
+- 2026-12-01, a cut as the first transition "sounds bad", and four cuts in a ten-track set "will sound
+  bad" (said of the plan). Three changes. The first join is never a cut: `plan_mix` leaves cut seams out
+  of the budget at the first join when another type is left. A set has at most two cuts (`MAX_CUTS` in
+  `set_plan.py`, untuned, every planned set), the rest go to the other types in their own proportions.
+  And a planned blend stays a blend when the mixer's rules read the pair as a slam (`planned_type`,
+  2026-12-08): a Solomun set planned a centre swap first and two cuts, and rendered a cut first and three
+  cuts, because the rules' veto turned the blend into a cut. The first attempt put the first-join rule in
+  the order of `set_plan`'s list and checked that list; the planner treats the list as a budget and
+  ignores its order, so the render still opened on a cut. No set has been rendered since the veto went.
+- 2026-12-01, "why same transitions together". Not learned and not avoided. Over 1,758 back-to-back
+  measured seams in 1,064 sets (the seam table's seven labels) the next seam has the same label on 25.3 %,
+  and on 27.7 % with the order shuffled inside each set. The exception: a slam follows a slam on 50 % and
+  a fade a fade on 31 %, so real cuts come in runs. Fred again has 4 back-to-back measured pairs, too few
+  to say. The planner gives each join the type that fits the pair and does not look at the join before.
+
 Tried and dropped.
 
 - A score penalty for missing the planned start bar (0.03 per bar). It lost to the energy match, which
@@ -222,33 +246,20 @@ Open, in the order agreed or proposed.
    (`_layer_consensus`), measured on one seam.
 6. The opener and the closer follow no plan. A frozen test over genres, DJs and curves has not been run:
    only techno, house, melodic house and two named DJs were rendered, each after a change.
-7. The request as JSON checked by a pydantic model, then a model that fills it from a prompt (Anas: no
-   LLM yet, arguments by hand). The critic of TODO item 7.
+7. The critic of TODO item 7. (The request from a prompt is built, `REQUEST_PARSER.md`.)
+8. Time alone before the next transition. `system_2026-12-01/fred_first_join_fixed.flac` starts its first
+   three transitions at 1:24, 3:20 and 4:59, each 48 to 56 bars long, so two tracks are barely heard
+   alone, and "Talk of the Town" then plays six minutes.
+9. One track under two titles in one set ("ICEY.." and "ft. BIA - ICEY.." in `fred_two_cuts.flac`), the
+   duplicate-record fix of `TODO.md`.
+10. Set length for a DJ who plays tracks long. Ten Solomun tracks rendered 58.6 minutes without
+    `--minutes` (5 to 8 minutes a track against a 4-minute target).
+11. Runs of one type. Six of nine Solomun joins are tension (66 % of his seams), four in a row in the
+    Fred again set. The data does not say whether that sounds right.
 
-Ear-test files: `data/external/ear_test/system_2026-11-18/` to `system_2026-11-25f/`, one folder per
+Ear-test files: `data/external/ear_test/system_2026-11-18/` to `system_2026-12-01/`, one folder per
 round, each with the set, its log and `work/<name>/plan.json`. Anas called `system_2026-11-23/
 techno_blend.flac` "nice".
-
-1. Per DJ and per genre, the measured shares of the five transition types, and per type the recipe from
-   the same seams (overlap bars, bass swap bar, the bar each band of each record enters or leaves, bass
-   cut bars, sweep bars). Profiles carry the whole distribution, never a median (Anas, 2026-10-12), so a
-   recipe is drawn from that DJ's own seams of that type.
-2. A mood mix uses the genre row, cut by set energy and by club or radio where the data shows those
-   change the shares (not measured yet). A profile mix puts the DJ row in front.
-3. The types for the whole set are drawn first in the row's proportions, then each type is placed on a
-   seam that can carry it. The mixer's rules veto: BPM gap, key clash for a melt, the curve gate (a chill
-   set never slams). The cue points are then chosen for the type, using the window search the mixer
-   already has for section boundaries and drop landings. A type no seam can carry is swapped for the
-   next in the row.
-4. The mixer renders every type its own way (Anas: the mixer's recipes are refined by ear and stay; a
-   melt from the data is the mixer's melt).
-5. Judged by ear: real seams of one DJ next to the mixer rendering the same records with that DJ's row,
-   and whether it sounds better than the rules. Fred again is one of the DJs to profile (33 measured
-   house seams).
-
-Open before building: whether consecutive seams in a mix depend on each other (two cuts in a row, tension
-after a long blend), a few minutes on the seams table. Answered 2026-11-13 under Test 3: they do
-not. Genre and set energy, left unmeasured in point 2, are answered there too.
 
 ## Ear test, chill sets, 2026-10-15
 

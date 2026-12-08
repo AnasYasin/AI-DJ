@@ -33,6 +33,9 @@ for a 2 am peak" becomes the fields below. Never built.
 
 ### What is there now
 
+2026-12-08: a sentence is read by an LLM and becomes the `make_mix` arguments (`make_mix --prompt`,
+`src/intent/request.py`, `REQUEST_PARSER.md`). No FastAPI service. The paragraph below is the state of 2026-10-13.
+
 Ten flags on the command line.
 
 | flag | example | what it means |

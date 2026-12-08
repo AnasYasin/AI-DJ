@@ -41,7 +41,8 @@ Built between 2026-11-18 and 2026-11-25: style groups of DJs per genre, the plan
 picking by style, the type per seam into the mixer, a tension recipe, all behind a flag beside the legacy
 mixer, run by `make_mix --dj`, `--style` or `--group`. What Anas heard, what it changed and the open list
 (his gaps, version pairs, vocals per bar, the bass-swap position, beat matching with no kick, a frozen
-test, the request as JSON) are in `TRANSITION_EXPERIMENTS.md`, "The design that follows".
+test, time alone between transitions) are in `TRANSITION_EXPERIMENTS.md`, "The design that follows".
+The request from a sentence was built on 2026-12-08 (`REQUEST_PARSER.md`).
 Tension is 20 % of measured seams and loop 63, so item 5's first question has an answer in the data.
 
 ## 4. DJ profiling
@@ -86,6 +87,14 @@ What it needs from the rest, so nothing built before it blocks it:
 - The plan keeps more than one candidate per join until the critic has chosen.
 - The budget of types is a limit on the whole set, so a join can change its type when another join
   takes that type over.
+
+## 8. A public demo
+
+Anas, 2026-11-28: the project live on one of his domains for a portfolio and a LinkedIn post, a tracklist
+with audio on the page, users adding tracks, non-commercial. Which music may be played in public, the
+Free Music Archive test and what is not decided yet are in `DEMO_MUSIC.md`. Pieces not started: an API
+around the request parser, the page, hosting on AWS (read the two AWS rule files first), a render path
+that streams while it renders.
 
 ## Ear test 2026-10-15: the cases items 1 and 3 must get right
 

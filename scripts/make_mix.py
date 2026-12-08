@@ -219,7 +219,16 @@ if __name__ == "__main__":
     p.add_argument(
         "--dj", nargs="*", default=None, help="DJs: their records, and style if profiled"
     )
+    p.add_argument(
+        "--prompt", default=None, help='a sentence, e.g. "a techno mix for a party"; sets the rest'
+    )
     args = p.parse_args()
+    if args.prompt:  # the sentence decides genre, tempo, length, shape, DJs, style and energy
+        from src.intent.request import converse
+
+        asked = converse(args.prompt)
+        args.n = asked.pop("n_tracks")
+        vars(args).update(asked)
 
     rep = make_mix(
         args.genre,

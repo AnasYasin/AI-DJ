@@ -570,6 +570,10 @@ choices are taken). Everything downstream deterministic; templates are examples 
 Named tracks fuzzy-matched to the catalog and pinned into slots; tracks outside the catalog via add-track-by-name (iTunes preview lookup →
 features → fetch). Test: plan diffs template vs vague; one prompt with two profiles → visibly different plans.
 
+Status 2026-12-08: the prompt-to-arguments part is built (`src/intent/request.py`, `make_mix --prompt`), with genre, DJs, energy, shape,
+transitions, tempo and length, at most two questions, and a golden set of 59 cases. Named tracks, the surprise knob and FastAPI are not.
+Detail in `REQUEST_PARSER.md`.
+
 **Step 10 — Gimmicks.** Small library of moves (volume cut/stutter, spinback, echo-out, filter sweep, a cappella drop, bass drop-out) as
 options on any recipe, role/profile-gated, measured from mixes where step 5 can see them, otherwise ear-tuned. Last.
 

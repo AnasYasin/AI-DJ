@@ -281,13 +281,16 @@ def plan_mix(
         )
     # A named DJ's pool is what they play again: 182 of Fred again's 234 held tracks were in one set
     # only, and with those in the pool a set of his held one of his own tracks in six. When what is
-    # left is too small the one-offs come back, and after that the DJs of the styles' groups.
+    # left is too small the one-offs come back, and after that the DJs of the styles' groups. Last,
+    # the genre's tracks whoever played them: a catalog no DJ in the data has played (Free Music
+    # Archive, 2026-11-28) is mixed in a style by the style's limits and seams alone.
     tries = [(exclude_ids, pool_dj)]
     if styles:
         tries = [
             (exclude_ids | one_offs, pool_dj),
             (exclude_ids, pool_dj),
             (exclude_ids, group_djs),
+            (exclude_ids, None),
         ]
     for k, (leave_out, pool_dj) in enumerate(tries):
         try:
@@ -295,7 +298,7 @@ def plan_mix(
                 genre, bpm_range, n_tracks, track_ids, leave_out, min_energy_pct, audio, pool_dj
             )
             break
-        except ValueError:
+        except (ValueError, KeyError):  # KeyError: no track of those DJs at all (an empty pool)
             if k == len(tries) - 1:
                 raise
             log.info("pool too small, widening it (%d of %d)", k + 1, len(tries) - 1)
@@ -318,7 +321,7 @@ def plan_mix(
         # How many sets of the style's DJs a track is in. Without it a named DJ's set was built from
         # tracks played once: Fred again gave Darude and Dr. Alban (1 set each) where his own tracks
         # sit in 6 to 11 of his 29 sets, and 182 of his 234 held tracks were played in one set only.
-        mine = plays[plays["dj_key"].isin(pool_dj)].groupby("track_id")["mix_id"].nunique()
+        mine = plays[plays["dj_key"].isin(pool_dj or [])].groupby("track_id")["mix_id"].nunique()
         played = np.log1p(mine.reindex(A.tid).fillna(0).to_numpy(dtype=float))
         is_signature = np.isin(A.tid, list(signature))
 
@@ -382,6 +385,10 @@ def plan_mix(
                     for k in reversed(range(len(seams)))
                     if k not in used
                 }
+                if not used and any(key[1] != "cut" for key in left):
+                    # the first join is never a cut: "it sounds bad as first transition" (Anas,
+                    # 2026-12-01). The cut stays in the budget for a later join.
+                    left = {key: k for key, k in left.items() if key[1] != "cut"}
                 gap = np.abs(np.log(A.bpm[last] / A.bpm[cand])) * 100
                 e_gap = np.abs(A.energy[last] - A.energy[cand]) / (2 * e_scale)
                 fits = np.stack(

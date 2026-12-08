@@ -196,6 +196,10 @@ def planned_type(
 ) -> tuple[str | None, str]:
     """(recipe, verdict) for a planned measured type. The recipe is None when the rules veto the plan.
 
+    A planned blend stays a blend when the rules read the pair as a slam, in the type's first recipe.
+    Until 2026-12-08 the rules won and cut: a Solomun set planned a centre swap first and two cuts,
+    and rendered a cut first and three cuts, against both of Anas's rules for where cuts go.
+
     `grid_confidence`: the lower `downbeat_confidence` of the two tracks. A cut is 4 bars with no
     blend to hide in, so it is vetoed when either bar grid is a guess. Heard 2026-11-23 (Anas): the
     first cut of a `techno cut` set sounded off, its incoming track read 0.20.
@@ -209,8 +213,6 @@ def planned_type(
         if grid_confidence < CUT_MIN_GRID_CONFIDENCE:
             return None, f"a bar grid is too unsure for a cut ({grid_confidence:.2f})"
         return "slam", "ok"
-    if measured == "slam":  # a clash with an energy jump, or a tight pair with a large one
-        return None, "the rules call for a cut on this pair"
     return (measured if measured in recipes else recipes[0]), "ok"
 
 

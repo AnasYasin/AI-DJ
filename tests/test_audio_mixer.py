@@ -1655,7 +1655,8 @@ def test_planned_type_picks_inside_the_measured_type_and_the_rules_veto():
     assert planned_type("late swap", "rise") == ("blend", "ok")
     assert planned_type("tension", "wave") == ("tension", "ok")
     assert planned_type("cut", "blend") == ("slam", "ok")
-    assert planned_type("tension", "slam")[0] is None  # the pair calls for a cut
+    assert planned_type("tension", "slam") == ("tension", "ok")  # only the plan places a cut
+    assert planned_type("centre swap", "slam") == ("fade", "ok")
     assert planned_type("cut", "blend", grid_confidence=0.2)[0] is None  # a bar grid is a guess
 
 

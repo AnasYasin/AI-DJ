@@ -20,6 +20,10 @@ import pandas as pd
 from src.data.dataset import dj_key, load_dj_types, load_group_types, load_groups
 
 MIN_ROW_SEAMS = 15  # a type backed by fewer seams in the group is left out of the plan
+# Cuts in one set, whatever the style's share: four in a ten-track Fred again set "will sound bad"
+# (Anas, 2026-12-01, of the plan before hearing it). Every planned set, since his verdict on the
+# cut is general. Untuned, for the ear.
+MAX_CUTS = 2
 MIN_OWN_SEAMS = 3  # a named DJ's own overlap length is used from this many seams of a type
 CUT_CONTRAST_SHARE = (
     0.25  # of a set's cuts, placed where the two tracks differ. Untuned, for the ear
@@ -155,6 +159,12 @@ def set_plan(styles: list[dict], n_tracks: int, seed: int = 0) -> list[dict]:
     rows = pd.concat(parts, ignore_index=True)
     rng = np.random.default_rng(seed)
     counts = type_counts(rows["share"], n_tracks - 1)
+    cut = rows["type"] == "cut"
+    if sum(counts.get(k, 0) for k in rows.index[cut]) > MAX_CUTS and (~cut).any():
+        # The seams over the limit go to the other types in their own proportions.
+        counts = type_counts(rows.loc[cut, "share"], MAX_CUTS) | type_counts(
+            rows.loc[~cut, "share"], n_tracks - 1 - MAX_CUTS
+        )
     plan = []
     for k in rng.permutation([k for k, n in counts.items() for _ in range(n)]):
         row = rows.loc[k]
