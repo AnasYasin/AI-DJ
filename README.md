@@ -37,7 +37,7 @@ real DJ mixes → measured tracks and transitions → pair model → set plan
 - **Request.** An LLM reads a sentence and fills the set's attributes in words (genre, DJ, energy,
   shape, transitions, tempo, length). Code turns the words into numbers from the measured style
   groups. 59 test cases guard it, 14 of them conversations.
-- **Fetcher.** Copies held tracks from disk or S3 and downloads the rest from YouTube. A download is
+- **Fetcher.** Copies held tracks from disk or S3 and fetches the rest as full audio. A download is
   kept only when its fingerprint matches the track's own preview.
 - **Mixer.** Plays a phrase-aligned section of each track, picks a transition type, aligns the beats
   at every transition and renders in stereo at −14 LUFS.

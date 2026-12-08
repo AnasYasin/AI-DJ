@@ -74,7 +74,7 @@ question, and it called progressive house unsupported. On the first version of t
 prompts, schema 1) the scores were 44 and 42, and on the second (55 cases) both scored 55. The
 conversations are what separated the models. Replies take 2 to 7 s at effort `low`.
 
-Limits of the number: the cases were written by Claude, and each model ran once, so one case of
+Limits of the number: the cases were written by the same hand as the prompt, and each model ran once, so one case of
 difference is inside the run-to-run variation.
 
 ## Practices applied, and not

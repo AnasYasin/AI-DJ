@@ -221,5 +221,8 @@ logs/
 data/djdata/
 data/djdata_test/
 
+# the scraped tracklists: on the laptop and at s3://aidj-telfy/interim/, not in git
+/data/interim/tracklist.csv
+
 # private notes, never published
 docs/private/

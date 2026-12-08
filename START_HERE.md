@@ -11,7 +11,7 @@ Detail never lives here.
 
 | you want | read |
 |---|---|
-| the whole plan, its ten steps, and Anas's decisions in date order | **`docs/PLAN.md`** (Anas writes it; a dated status paragraph is the most anyone else adds) |
+| the whole plan, its ten steps, and the decisions in date order | **`docs/PLAN.md`** (the owner's file; a dated status paragraph is the most anyone else adds) |
 | what is agreed to build next, in order, with the numbers behind each item; how is decided when it starts | **`docs/TODO.md`** |
 | the mixer, the planner, the fetcher, the models, their gotchas, and how sessions work in this repo | **`CLAUDE.md`** (read at the start of every session) |
 | the whole system as it runs today, stage by stage: planned at the start, what is there, planned next | **`docs/SYSTEM_OVERVIEW.md`** (written 2026-10-13, before the next changes) |
@@ -43,7 +43,7 @@ corpora is in `docs/DATASET_STATE.md`, and the state paragraph that stood here u
 
 The system runs end to end. A sentence becomes the arguments (`docs/REQUEST_PARSER.md`, built 2026-12-08), the
 planner picks tracks and a transition plan in the style of real DJs, the fetcher brings the audio, the
-mixer renders (`make_mix --prompt`, `--dj`, `--style`, or the legacy flags). Anas on the techno and house
+mixer renders (`make_mix --prompt`, `--dj`, `--style`, or the legacy flags). The verdict by ear on the techno and house
 sets of 2026-11-28: "ok and we can improve it but it proves the design end-to-end". On the Fred again
 sets: not good enough yet, in the pairs and in the transitions, so the whole system is judged before DJ
 profiling goes further.
@@ -53,19 +53,19 @@ Current work, with what is open in each file:
 - The planned sets by ear: cuts (never first, two at most), time alone between transitions, runs of one
   type. `docs/TRANSITION_EXPERIMENTS.md`, "The design that follows", the open list.
 - Music with licences that allow remixing: the sources counted and the Free Music Archive test (two sets
-  waiting for Anas's ear), streaming while rendering. `docs/DEMO_MUSIC.md`.
+  waiting for a listen), streaming while rendering. `docs/DEMO_MUSIC.md`.
 - The request parser has no API and no page yet. `docs/REQUEST_PARSER.md`, "Open".
 
 Never call the old dataset "the catalog". Say tracks, not records.
 
-## How Anas works, follow this
+## Working rules for this repository
 
-- **Say what you are about to do and wait for a go.** Even in auto mode, even inside a job he approved.
+- **Say what is about to be done and wait for a go.** Also inside a job that was already approved.
   Running things to "see if they work" has cost real time.
 - **Measure first, act second.** Never the reverse. A threshold is a measurement, not a constant.
-- Report results in chat. He writes docs/PLAN.md himself unless he asks for a section.
-- Plain words in everything he reads: column names, files, variables. No `rf_b_in_s`. Times as 1:45.
-- His ear is ground truth. No automatic check counts as proof.
-- Bulk audio work runs on a VM that pulls the files from S3, not over his home connection.
+- Report results in chat. `docs/PLAN.md` is the owner's file; a section is added only when asked for.
+- Plain words in column names, files and variables. No `rf_b_in_s`. Times as 1:45.
+- The ear is ground truth. No automatic check counts as proof.
+- Bulk audio work runs on a VM that pulls the files from S3, not over a home connection.
 - Do not lose data: the sets were already trimmed once, so anything skipped gets written down and a list
   saved.
