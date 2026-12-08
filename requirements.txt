@@ -1,6 +1,5 @@
 # ── existing infrastructure ────────────────────────────────────────────────────
 awscli
-mkdocs
 nodriver
 pandas>=2.0.0
 pip

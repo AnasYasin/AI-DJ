@@ -1,7 +1,7 @@
 # AI DJ
 
-Builds a beat-matched stereo DJ mix from a genre, a BPM range and an energy curve, or in the style
-of real DJs.
+Builds a beat-matched stereo DJ mix from a sentence such as "a techno mix for a party", in the style
+of real DJs. The same can be asked with flags: a genre, a BPM range, an energy curve, a DJ's name.
 
 ```
 real DJ mixes → measured tracks and transitions → pair model → set plan
@@ -79,7 +79,8 @@ Each stage also runs alone: `src.models.predict_model`, `src.data.track_fetcher`
 
 ## Docs
 
-`START_HERE.md` is the index. It points to the file for each stage.
+`START_HERE.md` is the index. It points to the file in `docs/` for each stage: the data, the pairing and
+transition experiments with their numbers, the request parser, and the plan.
 
 ## Stack
 
