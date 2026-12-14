@@ -1,4 +1,4 @@
-# AI-DJ, start here (index, 2026-12-08)
+# AI-DJ, start here (index, 2026-12-14)
 
 A prompt turns into a real, beat-matched DJ mix. The mixer is deterministic and ear-verified. The learned
 parts choose the track, the length, the move and its parameters, trained on how real DJs actually mix.
@@ -25,6 +25,8 @@ Detail never lives here.
 | every pairing model tried (which record follows which), what it saw, its numbers on the validation DJs | **`docs/PAIRING_EXPERIMENTS.md`** |
 | what decides the transition type and the cue points: the tests on the measured seams, the ear test of 2026-10-15, club against radio, the style groups of DJs and the design built on them | **`docs/TRANSITION_EXPERIMENTS.md`** |
 | a sentence to a set: the LLM that reads a request, its fields and rules, the golden set, Sonnet against Haiku | **`docs/REQUEST_PARSER.md`** |
+| the chat while a set plays: reply, ask or change, the limits that are code, its golden set | **`docs/REQUEST_PARSER.md`**, "The chat while a set plays" |
+| the web app: the page prototype and its decisions, the set file, changing a running set, the gimmicks and what the DJ data shows about them | **`docs/WEB_APP.md`** |
 | music with licences that allow remixing: the sources counted, the Free Music Archive test | **`docs/DEMO_MUSIC.md`** |
 | how to set the VM up for a data run | `docs/private/VM_SETUP.md` (a private runbook, kept out of the repository) |
 | ssh to the VM whatever its address is today (holds the instance id; set it to the new VM's) | `scripts/vm/vmssh` |
@@ -33,7 +35,7 @@ Detail never lives here.
 
 New kinds of work, for example model fine-tuning or retraining, get their own md and a row here.
 
-## State (2026-12-08)
+## State (2026-12-14)
 
 The data is built and at rest: three sources in one dataset (`data/dataset/2026-11-18/`, read through
 `src/data/dataset.py`), 12,153 tracks held in full, 6,731 measured seams, 15 style groups of DJs with
@@ -54,7 +56,10 @@ Current work, with what is open in each file:
   type. `docs/TRANSITION_EXPERIMENTS.md`, "The design that follows", the open list.
 - Music with licences that allow remixing: the sources counted and the Free Music Archive test (two sets
   waiting for a listen), streaming while rendering. `docs/DEMO_MUSIC.md`.
-- The request parser has no API and no page yet. `docs/REQUEST_PARSER.md`, "Open".
+- The web app (2026-12-11 to 2026-12-14). A page prototype of the playing set with a DJ controller
+  (`web/prototype/`), the set file the mixer writes for it, a picked track and a new request changing a
+  running plan, a chat that talks while the set plays, and four gimmicks behind `--gimmicks`. No API, no
+  sound in the browser, and the page does not read the real set file yet. `docs/WEB_APP.md`, "Open".
 
 Never call the old dataset "the catalog". Say tracks, not records.
 

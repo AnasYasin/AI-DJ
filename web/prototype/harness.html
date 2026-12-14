@@ -1,0 +1,62 @@
+<pre id="out"></pre>
+<script>
+// Test harness: for every design, walk the whole set and record which elements with an id ever change.
+(() => {
+  const errors = []; window.onerror = m => errors.push(String(m));
+  timers.forEach(clearTimeout); enter("playing"); [...$("list").children].forEach(li => li.hidden = false); setPlay(false);
+  const out = {};
+  const snap = el => [el.getAttribute("transform"), el.getAttribute("fill"), el.getAttribute("stroke-dasharray"), el.getAttribute("r"), el.getAttribute("d"),
+    el.getAttribute("width"), el.getAttribute("opacity"), el.getAttribute("filter"), el.children.length ? el.innerHTML : el.textContent, el.style.fill].join("|");
+  for (const v of Object.keys(VIEWS)) {
+    try {
+      show(v);
+      const els = [...document.querySelectorAll("#stage [id], #eyebrow, #headline, #clock")].filter(e => e.id), first = new Map(), moved = new Set(), bad = new Set();
+      for (let x = 0; x <= TOTAL; x += 1.3) {
+        t = x; draw(x);
+        for (const e of els) { const q = snap(e); if (/NaN|undefined|Infinity/.test(q)) bad.add(e.id + "@" + x.toFixed(0)); if (!first.has(e)) first.set(e, q); else if (first.get(e) !== q) moved.add(e.id); }
+      }
+      // tricks: each must change the deck it is fired on
+      const trick = {};
+      for (const kind in TRICKS) { t = 900; events.length = 0; const before = deck(1, 900.6); events.push({ t: 900, deck: 1, track: 3, kind }); const after = deck(1, 900.6); const later = deck(1, 930);
+        trick[kind] = ["pos", "low", "vol"].filter(n => before[n] !== after[n]).join(",") + " state=" + after.state + " later=" + later.state + " posShift=" + (later.pos - deck(1, 930 - 1e-9).pos).toFixed(2) + " lateLow=" + later.low; }
+      events.length = 0;
+      out[v] = { ids: els.length, never: els.map(e => e.id).filter(i => !moved.has(i)), bad: [...bad].slice(0, 10), trick };
+    } catch (e) { out[v] = { crash: String(e.stack || e) }; }
+  }
+
+  // narration: every line must agree with what the decks do at that moment
+  const wrong = [], lens = [];
+  NARR.forEach(([from, text], j) => {
+    const to = NARR[j + 1] ? NARR[j + 1][0] : TOTAL, m = (from + to) / 2, ds = [deck(0, m), deck(1, m)], live = ds.filter(d => d.live).length, st = ds.map(d => d.state).join("/");
+    if (NARR[j + 1]) lens.push(to - from);
+    const ok = /Swapping the bass/.test(text) ? ds.every(d => d.low > 0 && d.low < 1)
+      : /Handing over/.test(text) ? live === 2 && ds.every(d => d.vol > 0 && d.vol < 1)
+      : /Lining up/.test(text) ? /NUDGE/.test(st) : /Loading/.test(text) ? /LOADED/.test(st) : /Finding the cue/.test(text) ? /FINDING CUE/.test(st) : /cued and waiting/.test(text) ? /CUED/.test(st)
+      : /Cutting the bass|Bass in/.test(text) ? ds.some(d => d.low > 0 && d.low < 1) : /No bass/.test(text) ? ds.every(d => d.low === 0)
+      : /Bringing in|Two tracks|Fading out|Filtering|Opening the filter|Cut coming|Cut to|is in/.test(text) ? live === 2
+      : /End of/.test(text) ? true : live === 1;
+    if (!ok) wrong.push(mmss(from) + " " + text + " [" + st + "]");
+  });
+  lens.sort((a, b) => a - b);
+  out.narration = { lines: NARR.length, wrong, shortest: lens[0].toFixed(1), median: lens[lens.length >> 1].toFixed(1), longest: lens.at(-1).toFixed(1), sample: NARR.filter(n => n[0] > 560 && n[0] < 660).map(n => mmss(n[0]) + " " + n[1]) };
+  // lamps: each one must equal the state it stands for, at every step of the set
+  show("controller"); events.length = 0;
+  const on = i => $(i).getAttribute("fill") === "var(--pad)", share = {}, bad = [];
+  let n = 0;
+  for (let x = 0; x <= TOTAL; x += 0.9) { t = x; draw(x); n++;
+    const ds = [deck(0, x), deck(1, x)], want = { mfx: ds.some(q => q.live && q.filt !== 0), d0master: 0, d1master: 0 };
+    ds.forEach((q, d) => { want["mcut" + d] = q.live && q.low < .5; want["d" + d + "sync"] = /CUED|PLAYING|MIXING|NUDGE/.test(q.state); want["d" + d + "key"] = !/WAITING|STOPPED/.test(q.state); });
+    for (const l in want) { if (on(l)) share[l] = (share[l] || 0) + 1; if (!/master/.test(l) && on(l) !== !!want[l]) bad.push(l + "@" + mmss(x)); }
+    if (on("d0master") === on("d1master")) bad.push("master@" + mmss(x));
+  }
+  for (const l in share) share[l] = Math.round(100 * share[l] / n) + "%";
+  out.lamps = { wrong: bad.slice(0, 8), wrongCount: bad.length, shareOfSetLit: share };
+  // add-a-track search
+  const type = v => { $("add").value = v; suggest(); return [...$("sug").children].map(li => li.textContent); };
+  const s1 = type("g"), s2 = type("go"), hidden1 = (type("g"), $("sug").hidden), s3 = type("zzzz"); type("go"); const before = $("list").children.length; $("addform").requestSubmit();
+  out.search = { oneLetter: s1.length, hiddenAtOneLetter: hidden1, go: s2, noMatch: s3, queuedRows: $("list").children.length - before, lastRow: $("list").lastChild.textContent.trim().replace(/\s+/g, " ") };
+  out.errors = errors;
+  document.getElementById("out").textContent = "RESULT" + JSON.stringify(out) + "END";
+})();
+</script>
+

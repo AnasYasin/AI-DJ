@@ -88,6 +88,46 @@ Not applied: a low temperature (Sonnet 5.5 rejects non-default sampling values, 
 source quote per field (the input is one sentence); an LLM judge (code can check closed lists); prompt
 caching and MLflow tracing (the prompt is about 1,200 tokens and no service runs yet).
 
+## The chat while a set plays (2026-12-14, `src/intent/live.py`)
+
+Design (Anas, 2026-12-14). While a set plays the chat talks: it answers, it reacts, it only replans on
+a clear request, and it may ask when a wish is not clear. My first version turned every question into
+a build, on the idea that a running set should not be stopped for one. The music does not stop for the
+chat, so that reason was wrong.
+
+`live_turn` gives the model the playing request and the facts of the set (`describe_set`: what plays,
+what comes next and how it is mixed in, the tracklist, minutes played and left) and gets one of three
+actions back:
+
+- **reply**: an answer or a remark. Nothing changes.
+- **ask**: one question with 2 to 4 answers to click, for a wish that does not say what ("change it").
+- **change**: the whole request after a clear wish. A relative word moves one step ("harder" is one
+  energy level up), a new genre or DJ replaces the old, "longer" adds 10 minutes.
+
+`respond` joins it to the planner: only a change whose request differs from the playing one reaches
+`src.models.replan.change_request` (`docs/WEB_APP.md`), with the tracks that fit what is left when
+the length changed.
+
+Limits in code, outside the model. A reply or a question always carries the playing request, whatever
+the model put there. A change that changes nothing is a reply. A second question in a row is said as
+a plain reply. Two invalid replies give a short apology and the set goes on. A change the planner
+cannot serve comes back as a reply that says why. The field rules and the lists of genres and DJs are
+cut out of the parser's own prompt, so the two cannot drift apart. The transition types reach the
+model in plain words ("a blend that takes the bass out for a few bars"), never as our names
+("tension"): the first replies said "I'll mix it in with a tension".
+
+A running set keeps its tempo (`docs/WEB_APP.md`), so the model is told to promise no new tempo. For
+"faster" it says the next tracks are quicker ones.
+
+Golden set, `tests/live_golden.json`: 46 cases on one small plan, 22 for tuning and 24 held out
+(changes, questions about the set, remarks, unclear wishes, one conversation, two attempts to break
+the rules). Sonnet 5.5, one run on 2026-12-14: 22 of 22 and 24 of 24. `pytest tests/test_live.py -m api`
+runs the held-out part with a floor of 23 of 24. Six tests of the code limits run in CI with a
+stand-in for the model.
+
+Not done: no API serves it, the page prints "not built yet" for a message, and nothing has been
+replanned from a real chat and heard.
+
 ## Open
 
 1. The API endpoint and the page. `next_turn` and `resolve` are the two calls it needs.

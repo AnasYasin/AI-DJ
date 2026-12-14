@@ -72,6 +72,18 @@ From a sentence (2026-12-08, `docs/REQUEST_PARSER.md`): `python -m scripts.make_
 An LLM (Sonnet 5.5) fills genre, DJs, energy, shape, transitions, tempo and length in words, asks at most two
 questions, and `resolve` turns the words into the arguments above from the group table.
 
+The web app's backend (2026-12-14, `docs/WEB_APP.md`), none of it behind an API yet:
+- `make_mix` writes `set.json` beside the plan (`src/audio/set_file.py`): per track the lanes the mixer
+  rendered with (position, fader, EQ, filter) in set time, and the gimmicks as events.
+- `src/models/replan.py`: `add_track(plan, track_id, now)` puts a picked track right after the current one,
+  `change_request(plan, now, asked)` replans what has not started, with one short bridge when needed.
+- `src/intent/live.py`: the chat while a set plays. The model replies, asks or returns a changed request;
+  code decides whether anything is replanned (`respond`).
+- `--gimmicks` (`src/audio/gimmicks.py`, off by default): repeat and skip from the DJ data, bass cut and
+  echo by rule. Only where the bars are even, and a jump is lined up on the kicks.
+- **A running set cannot change tempo**: one tempo per render, stretch refused over 8 %. A tempo ramp is
+  not built.
+
 Cuts in a planned set (Anas, 2026-12-01): never at the first join (`plan_mix`), at most `MAX_CUTS` = 2 a set
 (`set_plan.py`), and only where the plan puts one (`planned_type` no longer turns a planned blend into a cut).
 
@@ -91,7 +103,8 @@ Phase 8    ✅ src/models/predict_model.py    beam-search planner
 Phase 8a   ✅ src/data/track_fetcher.py      plan → verified full audio
 Phase 8b   ✅ src/audio/audio_mixer.py       stereo render
 Phase 9    ▶  mix_profiler.py done; dj_profiler.py + dj_profiles.json NOT built
-Phase 10   ▶  src/intent/request.py: a sentence → make_mix arguments (`--prompt`, docs/REQUEST_PARSER.md). FastAPI NOT built.
+Phase 10   ▶  src/intent/request.py: a sentence → make_mix arguments (`--prompt`, docs/REQUEST_PARSER.md). src/intent/live.py: the chat
+              while a set plays. Page prototype in web/prototype (docs/WEB_APP.md). FastAPI NOT built.
 ```
 Also missing: Model C transition critic, mix-audio corpus (5,652 URLs collected, unused),
 learned cue points, overlays ("w/" tracks).
@@ -336,6 +349,6 @@ MLflow :5000 · Airflow :8080 (airflow/airflow) · W&B · S3 `aidj-telfy` (us-ea
 
 ## Notes
 - `starting_time` rolls over hourly: if time_B < time_A → gap = (60−time_A)+time_B; skip pairs > 15 min
-- `tests/conftest.py` — `tmp_audio_file` fixture (sine wave WAV). 286 tests in tests/ (9 opt-in by marker, among them the live LLM golden set, `-m api`), 115 in djdata_package/tests/ (2026-12-08), ruff clean.
+- `tests/conftest.py` — `tmp_audio_file` fixture (sine wave WAV). 326 tests in tests/ (10 opt-in by marker, among them the two live LLM golden sets, `-m api`), 115 in djdata_package/tests/ (2026-12-08), ruff clean.
 - `test_stretch_uses_the_r3_engine` fails on the laptop only: `data/interim/stretch/` holds a cached stretch of the test's own input, so `_stretch` returns it and never calls the mocked rubberband. CI has no cache. Checked 2026-09-28.
 - S3 sync: `aws s3 sync data/processed/ s3://aidj-telfy/processed/`; the dataset and the archive go to `s3://aidj-telfy/dataset/<date>/` and `archive/<date>/`

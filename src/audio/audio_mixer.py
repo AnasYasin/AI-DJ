@@ -48,6 +48,17 @@ from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
 from scipy.signal import butter, correlate, resample_poly, sosfiltfilt
 import soundfile as sf
 
+from src.audio.gimmicks import (
+    BASS_CUTS_A_SET,
+    ECHO_HIGHPASS_HZ,
+    add_echo,
+    plan_bass_cut,
+    plan_repeat,
+    plan_skip,
+    with_bass_cut,
+    with_jump,
+)
+from src.audio.gimmicks import budget as gimmick_budget
 from src.audio.key_shift import camelot_distance
 from src.data.audio_segmenter import segment
 from src.features.compatibility import compatibility, max_overlap_seconds
@@ -1945,8 +1956,12 @@ def render_mix(
     cue_overrides: list | None = None,
     seam_plan: list[dict] | None = None,
     slot_curve: list[float] | None = None,
+    gimmicks=None,
 ) -> dict:
     """
+    gimmicks: with a seam plan, the names of what a DJ does to a track while it plays, any of
+    "repeat", "skip", "bass_cut", "echo" (`src.audio.gimmicks`). None unless asked, so a set rendered
+    before 2026-12-14 renders the same.
     slot_curve: with a seam plan, the set's energy curve per track, 0 to 1. A slot under
     STRUCTURE_LOW is meant to be calm, and the blend into it may run with no kick from either track.
     seam_plan: one dict per seam from `src.models.set_plan.set_plan`, seam i joining tracks i
@@ -2020,6 +2035,8 @@ def render_mix(
         log.info("play length: %.2f min from genre %r", play_minutes, genre or "(none)")
     target_bars = max(int(round(play_minutes * 60 / bar_dur_t / phrase)) * phrase, MIN_BODY_BARS)
 
+    doing = frozenset(gimmicks or ())
+    gimmicks_left = gimmick_budget(genre, len(track_paths)) | {"bass_cut": BASS_CUTS_A_SET}
     tracks = []
     for i, p in enumerate(track_paths):
         et = energy_targets[i] if energy_targets else None
@@ -2051,6 +2068,70 @@ def render_mix(
         t = _prepare_track(
             p, target_bpm, max_tail, want_bars, et, phrase, quiet_tail, cue, planned
         )
+        if doing and seam_plan:
+            # What a DJ does to a track while it plays (src/audio/gimmicks.py). A track shorter than
+            # its style's play time repeats a part, a longer one skips a part, while the set's
+            # budget for each lasts. Never the opener, and never a skip on the last track, whose
+            # length the set's total decides.
+            in_overlap = int(np.ceil(seam_plan[i - 1]["overlap_high"])) if i else 0
+            short = want_bars - (t["cue_out_bar"] - t["cue_in_bar"]) if i else 0
+            where = (t["sections"], len(t["bars"]), t["cue_in_bar"], t["cue_out_bar"])
+            grid = (phrase, t["phrase_offset"], in_overlap, BEAT_SECTIONS)
+            kind = spot = None
+            if "repeat" in doing and gimmicks_left["repeat"] and short >= 8:
+                kind, spot = "repeat", plan_repeat(*where, short, *grid, t["bars"])
+            elif (
+                "skip" in doing
+                and gimmicks_left["skip"]
+                and -short >= 8
+                and i < len(track_paths) - 1
+            ):
+                kind, spot = "skip", plan_skip(*where, -short, *grid, MIN_BODY_BARS, t["bars"])
+            jumped = spot and with_jump(
+                t,
+                spot[0],
+                -spot[1] if kind == "repeat" else spot[1],
+                SR,
+                lambda x, y: measure_seam_offset(x, y, target_bpm),
+            )
+            if jumped:
+                t = jumped
+                gimmicks_left[kind] -= 1
+                log.info(
+                    "  %s: %+d bars against its play time, %s %d bars at bar %d (landing moved %+.1f ms, kicks %+.1f ms apart)",
+                    t["name"][:40], -short, kind, spot[1], spot[0], t["jump"]["moved_ms"], t["jump"]["offset_ms"],
+                )  # fmt: skip
+            elif kind:
+                why = "the kicks would not line up" if spot else "no spot"
+                log.info(
+                    "  %s: %+d bars against its play time, no %s (%s)",
+                    t["name"][:40],
+                    -short,
+                    kind,
+                    why,
+                )
+            if (
+                "bass_cut" in doing
+                and gimmicks_left["bass_cut"]
+                and not (tracks and "bass_cut" in tracks[-1])
+            ):
+                at = plan_bass_cut(
+                    t["sections"], len(t["bars"]), t["cue_in_bar"], t["cue_out_bar"], in_overlap, phrase, t["bars"],
+                )  # fmt: skip
+                cut = at and with_bass_cut(t, *at, SR, _bands)
+                if cut:
+                    t = cut
+                    gimmicks_left["bass_cut"] -= 1
+                    log.info(
+                        "  %s: bass cut over %d bars before the drop at bar %d (the build-up's bass %+.1f dB against the drop's)",
+                        t["name"][:40], at[1], at[0] + at[1], t["bass_cut"]["bass_db"],
+                    )  # fmt: skip
+                elif at:
+                    log.info(
+                        "  %s: no bass cut at bar %d (the build-up has too little bass)",
+                        t["name"][:40],
+                        at[0],
+                    )
         played_bars = t["cue_out_bar"] - t["cue_in_bar"]
         log.info(
             "  %s: %.0f→%.0f bpm, window bars %d–%d (%d bars, %.2f min vs %.2f target),"
@@ -2407,6 +2488,19 @@ def render_mix(
         overlap = _apply_recipe(
             tail, a_vol, a_bands, "out", a_mid, recipe.get("A_sweep")
         ) + _apply_recipe(head, b_vol, b_bands, "in", b_mid, recipe.get("B_sweep"))
+        echo = None
+        if "echo" in doing and slot and ttype == "slam":
+            # the track that leaves on a cut rings out: its last beat again, fading, without bass
+            overlap, n_echoes = add_echo(
+                overlap,
+                tail,
+                n_ov // 2,
+                int(round(60.0 / target_bpm * SR)),
+                lambda x: _fixed_filter(x, ECHO_HIGHPASS_HZ, "highpass"),
+            )
+            if n_echoes:
+                echo = {"at_s": round(at + n_ov // 2 / SR, 3), "beats": n_echoes}
+                log.info("  transition %d: echo, %d beats after the cut", i, n_echoes)
 
         end_bar = cur["cue_out_bar"]
         if total_minutes is not None and i == len(tracks) - 1:
@@ -2479,6 +2573,20 @@ def render_mix(
                 "end": f"{int((at + n_ov / SR) // 60)}:{int((at + n_ov / SR) % 60):02d}",
                 "at_s": round(at, 3),
                 "end_s": round(at + n_ov / SR, 3),
+                # For the set file (src/audio/set_file.py): the envelopes this overlap was rendered
+                # with, and where in the incoming track's stretched audio it starts.
+                "head_start_s": round(b0 / SR, 3),
+                "echo": echo,
+                "moves": {
+                    "a_vol": a_vol,
+                    "b_vol": b_vol,
+                    "a_bands": a_bands,
+                    "b_bands": b_bands,
+                    "a_mid": a_mid,
+                    "b_mid": b_mid,
+                    "a_sweep": recipe.get("A_sweep"),
+                    "b_sweep": recipe.get("B_sweep"),
+                },
             }
         )
         log.info("  transition %d: %s (%d bars) at %s", i, ttype, n_bars, trans_report[-1]["at"])
@@ -2538,6 +2646,23 @@ def render_mix(
         "limiter": limiter,
         "curve": curve,
         "transitions": trans_report,
+        "tracks": [  # per track, for the set file: times are in the track's stretched audio
+            {
+                "name": t["name"],
+                "rate": round(float(t["rate"]), 6),
+                "gain_db": t["gain_db"],
+                "cue_in_bar": t["cue_in_bar"],
+                "cue_in_s": round(float(t["bars"][t["cue_in_bar"]]), 3),
+                "downbeat_confidence": round(t["downbeat_confidence"], 2),
+                "sections": [
+                    [round(float(x["start"]), 2), x["label"]]
+                    for x in t.get("file_sections", t["sections"])
+                ],
+                "jump": t.get("jump"),
+                "bass_cut": t.get("bass_cut"),
+            }
+            for t in tracks
+        ],
     }
     log.info("mix rendered: %.1f min → %s", report["duration_s"] / 60, out_path)
     return report

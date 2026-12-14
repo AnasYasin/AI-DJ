@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en" data-skin="heat">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI DJ deck</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oxanium:wght@300;400&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  :root {
+    --ground: #0B0D0C; --surface: #141816; --raised: #1C211E; --line: #2A312C; --well: #070908;
+    --text: #ECF2EC; --muted: #A9B5AB; --a: #B6FF3C; --b: #6FE3FF; --warn: #FF6B5E; --pad: #FF8A1F; --metal: #CFD6D0; --deck: #F2F5F2; --led: #FF3B30;  /* the set keeps its own light colour in every colour direction */
+    --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  :root { --head: "Bebas Neue", "Arial Narrow", var(--sans); --r: 999px; --head-weight: 400; --head-case: uppercase; --head-track: .01em; }
+  :root[data-skin="heat"] { --ground: #121113; --surface: #1C1A1E; --raised: #262329; --line: #302C33; --well: #0A090B; --text: #F4F1F3; --muted: #B0A8B2;
+    --a: #FF4D8D; --b: #FFA24D; --r: 0px; }
+  /* The console is hardware, so the page is dark in both themes. */
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--text); font-family: var(--sans); }
+  .page { max-width: 1680px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; }
+  .grid { flex: 1; align-content: start; }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line); font: 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  header b { color: var(--text); font: 400 24px/1 var(--head); letter-spacing: .06em; }
+  header .air { color: var(--a); } header .air::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--a); margin-right: 7px; }
+  header { flex-wrap: wrap; row-gap: 8px; } header > span, header b, header button { white-space: nowrap; }
+  header .sp { flex: 1; } header button { padding: 5px 9px; }
+  header button[aria-pressed="true"] { border-color: var(--a); color: var(--a); }
+  .grid { display: grid; grid-template-columns: 220px minmax(0, 1fr) 260px; gap: 28px; padding-top: 24px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 220px minmax(0, 1fr); } .right { grid-column: 1 / -1; } }
+  @media (max-width: 860px) { main { order: -1; } }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .label { font: 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--head-weight) clamp(30px, 4.4vw, 64px)/1 var(--head); margin: 0 0 18px; letter-spacing: var(--head-track); text-transform: var(--head-case); }
+  aside section { margin-bottom: 26px; }
+  .you { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+  .dj { font-size: 14px; line-height: 1.5; margin: 0 0 12px; padding-left: 12px; border-left: 2px solid var(--a); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  #chat { max-height: 44vh; overflow-y: auto; margin-bottom: 12px; }
+  #chat .note, li.queued .x { color: var(--muted); font-size: 12px; }
+  #chat .note { margin: 0 0 12px; }
+  li.queued .t { color: var(--a); }
+  #addform { position: relative; }
+  #sug { position: absolute; z-index: 3; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: min(var(--r), 8px); box-shadow: 0 12px 28px rgba(0, 0, 0, .55); }
+  #sug li { padding: 8px 10px; cursor: pointer; border-left: 2px solid transparent; }
+  #sug li b { display: block; font: 600 14px var(--sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sug li span { display: block; font: 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sug li[aria-selected="true"], #sug li:hover { background: var(--raised); border-left-color: var(--a); }
+  #sug li.none { cursor: default; color: var(--muted); font: 12px var(--mono); border: 0; background: none; }
+  #hero { max-width: 760px; margin: 5vh auto 36px; text-align: center; }
+  #hero h1 { font-size: clamp(44px, 7vw, 96px); white-space: normal; margin-bottom: 14px; }
+  #hero .sub { color: var(--muted); font-size: 17px; margin: 0 0 26px; }
+  #askform { display: flex; gap: 8px; margin-bottom: 16px; }
+  #askform input { margin: 0; flex: 1; font: 17px var(--sans); padding: 14px 16px; }
+  #askform button { font-size: 14px; padding: 0 20px; background: var(--a); border-color: var(--a); color: #0B0D0C; font-weight: 700; white-space: nowrap; }
+  #hero .chips { justify-content: center; }
+  header #new { margin-left: 0; }
+  body[data-phase="home"] :is(aside, footer, #eyebrow, #headline, #new), body:not([data-phase="home"]) #hero, body:not([data-phase="playing"]) header :is(.air, .genre) { display: none; }
+  body[data-phase="home"] .grid { grid-template-columns: minmax(0, 1fr); } body[data-phase="home"] main { width: 100%; max-width: 1000px; margin: 0 auto; }
+  body[data-phase="home"] #stage { opacity: .5; }
+  body[data-phase="home"] .grid { padding-bottom: 40px; }
+  body[data-phase="building"] :is(footer, #quick, #moreform, #addform) { visibility: hidden; }
+  aside, #headline, #eyebrow { animation: arrive .5s ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+  @media (prefers-reduced-motion: reduce) { aside, #headline, #eyebrow { animation: none; } }
+  button, input[type=text] { font: 12px var(--mono); color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: min(var(--r), 16px); padding: 7px 10px; }
+  button { cursor: pointer; } button:hover { border-color: var(--muted); }
+  input[type=text] { width: 100%; margin-top: 10px; }
+  button:focus-visible, input:focus-visible, select:focus-visible, #tl:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  ol button { width: 100%; text-align: left; display: grid; grid-template-columns: 40px 1fr; gap: 1px 8px; padding: 8px 10px; border-color: transparent; background: none; }
+  ol .t { color: var(--muted); grid-row: span 2; }
+  ol .n { font-family: var(--sans); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  ol .x { font-size: 11px; color: var(--muted); }
+  ol button[aria-current="true"] { background: var(--surface); border-color: var(--line); }
+  ol button[aria-current="true"] .x { color: var(--a); }
+  #stage svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: var(--mono); fill: var(--muted); }
+  /* number readouts on the set: a thin display face in glowing red, like an LED readout */
+  #stage [id$="bpm"], #stage [id$="num"], #stage [id$="jogt"], #stage [id$="pct"], #stage [id$="left"] {
+    font-family: "Oxanium", var(--mono); font-weight: 300; fill: var(--led) !important; filter: drop-shadow(0 0 2.5px var(--led)); }
+  .screen div { font-family: var(--sans); color: var(--text); }
+  .screen .state { font: 11px var(--mono); letter-spacing: .12em; }
+  .screen .title { font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 1px 0; }
+  .screen .meta { font: 12px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  footer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 14px; margin-top: 28px; padding: 12px 0; background: var(--ground); border-top: 1px solid var(--line); font: 11px var(--mono); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  #tl { flex: 1; height: 20px; display: flex; align-items: center; cursor: pointer; }
+  #tl b { flex: 1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  #tl i { display: block; height: 100%; background: var(--a); }
+  @media (max-width: 600px) { footer .lufs { display: none; } }
+  .views { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .views button[aria-pressed="true"] { border-color: var(--a); color: var(--a); }
+  #stage canvas { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+  .views .sp { flex: 1; } #caps { display: flex; gap: 4px; } #caps button { padding: 7px 9px; }
+  svg.wire { color: var(--muted); }
+  .wire rect, .wire circle, .wire path { fill: none; stroke: currentColor; stroke-width: 1; filter: none; opacity: 1; }
+  .wire .keep rect, .wire .lit { fill: currentColor; stroke: none; }
+  .wire .mask { fill: var(--well); stroke: var(--line); }
+  .wire text { fill: currentColor !important; }
+  .wire .shine { display: none; } .wire [id$=played] { opacity: .6; stroke: none; } .wire .lit + text { fill: #0B0D0C !important; }
+  .views { position: relative; z-index: 1; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  select { font: 12px var(--mono); color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: min(var(--r), 16px); padding: 7px 8px; }
+  #play { width: 38px; height: 38px; padding: 0; border-radius: 50%; background: var(--a); color: #0B0D0C; border-color: var(--a); font-size: 13px; flex: none; }
+  #clock { color: var(--text); }
+  .bar .sp { flex: 1; }
+  .note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 14px 0 0; max-width: 72ch; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header><b>AI DJ</b><span class="air">On air</span><span class="genre">Techno</span><span class="sp"></span><button id="new">New set</button></header>
+  <div class="grid">
+    <aside class="left">
+      <section>
+        <p class="label">Tracklist</p>
+        <ol id="list"></ol>
+        <form id="addform"><input id="add" type="text" placeholder="Add a track to the running set" aria-label="Add a track" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug"><ul id="sug" role="listbox" hidden></ul></form>
+      </section>
+    </aside>
+    <main>
+      <section id="hero">
+        <h1>Describe a night.<br>Get a DJ set.</h1>
+        <p class="sub">Real tracks, beat-matched and mixed while you watch. Say the occasion or the mood.</p>
+        <form id="askform"><input id="ask" type="text" maxlength="500" placeholder="a techno mix for a party" aria-label="Describe the set you want" autocomplete="off"><button>Build my set</button></form>
+        <div class="chips" id="samples"><button>a techno mix for a party</button><button>deep house for a dinner</button><button>45 minutes in Solomun's style</button><button>something hard for the gym</button><button>a set that builds slowly</button></div>
+      </section>
+      <p class="label" id="eyebrow" aria-live="off"></p>
+      <h1 id="headline">AI DJ</h1>
+      <div id="stage"></div>
+    </main>
+    <aside class="right">
+      <section>
+        <p class="label">Your request</p>
+        <div id="chat" aria-live="polite"></div>
+        <div class="chips" id="quick"><button>Harder from here</button><button>Make it longer</button><button>Calmer ending</button></div>
+        <form id="moreform"><input id="more" type="text" maxlength="500" placeholder="Change the set while it plays" aria-label="Change the set" autocomplete="off"></form>
+      </section>
+    </aside>
+  </div>
+  <footer><button id="play" aria-label="Play"></button><span id="clock"></span><div id="tl" tabindex="0" role="slider" aria-label="Position in the set" aria-valuemin="0" aria-valuemax="1506"><b><i></i></b></div><span>25:06</span><span class="lufs">Stereo, −14 LUFS</span></footer>
+</div>
+<script>
+/* How the console is driven, and how a new DJ move is added.
+
+   Every deck is a function of the set time. It reads two things:
+   1. Lanes, per track: keyframes [set second, value] for `pos` (second inside the track file) and for
+      each control (`vol`, `low`, `mid`, `high`, `filt`). The platter angle, the tonearm and the screen
+      playhead all come from `pos`, so a move that runs the track backwards turns the disk backwards.
+   2. Events: {t, deck, kind, dur}. A kind is one entry in TRICKS that changes `pos` or a control for a
+      while. A new move (echo out, loop, spinback) is one new entry there and nothing else.
+   The server will send both later. Here the lanes are built from the plan and the mixer's recipes. */
+const BPM = 126, TOTAL = 1506, BAR = 240 / BPM, LOAD = 25, NAME = 2, SEEK = 1.2, PLAY_SPEED = 200, FAST_SPEED = 1000;  // platter degrees a second: 33 1/3 turns a minute, and the search speed
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const sec = s => { const [m, x] = s.split(":"); return +m * 60 + +x; };
+const clamp = x => Math.max(0, Math.min(1, x)), smooth = x => x * x * (3 - 2 * x);
+function interp(kf, x) {
+  if (x <= kf[0][0]) return kf[0][1];
+  for (let i = 1; i < kf.length; i++) if (x <= kf[i][0]) {
+    const [x0, y0] = kf[i - 1], [x1, y1] = kf[i];
+    return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+  }
+  return kf.at(-1)[1];
+}
+const MEASURED = __DECKS__;  // per track: file length, cue-in second, cue-in bar, level curve of the whole file
+// From the render log of this set: the loudness-match gain of each track, and how far the mixer moved
+// each incoming track to line its kicks up with the track before it.
+const GAIN_DB = [-0.1, 0.1, 4.0, 5.6, -4.2, -0.3], SHIFT_S = [0, -.2212, .2115, -.0868, -.0348, .0081];
+const TRACKS = [
+  ["Ice", "Cellar Dweller", 126, "Cm", "0:00", null, 0, null],
+  ["Eu Octa 7 8 14bounce", "Russell E. L. Butler", 126, "Fm", "5:49", "wave", 32, "6:50"],
+  ["Four4", "The Carrier Wave", 128, "Bm", "10:07", "rise", 16, "10:38"],
+  ["That's Why", "Gorowski", 128, "Bm", "13:40", "melt", 40, "14:57"],
+  ["I Am Always on Your Mind", "The Model", 126, "Bm", "19:27", "slam", 4, "19:35"],
+  ["Prometheus", "Droict", 125, "Em", "22:49", "tension", 40, "24:05"],
+].map(([title, artist, bpm, key, start, type, bars, full], i) =>
+  ({ title, artist, bpm, key, type, bars, s: sec(start), full: full ? sec(full) : 0, gain: GAIN_DB[i], shift: SHIFT_S[i], ...MEASURED[i] }));
+
+// The mixer's own recipes (RECIPES in src/audio/audio_mixer.py): breakpoints over the overlap.
+// a is the outgoing track, b the incoming one. "x" is the equal-power crossfade. Filter in Hz.
+const R = {
+  wave: { a: { vol: [[0, 1], [.9, 1], [1, 0]], low: [[0, 1], [.46, 1], [.54, 0]], filt: ["lp", [[0, 20000], [.5, 18000], [1, 900]]] },
+          b: { vol: [[0, 0], [.1, 1], [1, 1]], low: [[0, 0], [.46, 0], [.54, 1]], filt: ["lp", [[0, 1200], [.55, 18000], [1, 20000]]] } },
+  rise: { a: { vol: [[0, 1], [.92, 1], [1, 0]], low: [[0, 1], [.82, 1], [.88, 0]], filt: ["hp", [[0, 20], [.55, 20], [1, 800]]] },
+          b: { vol: [[0, 0], [.08, 1], [1, 1]], low: [[0, 0], [.82, 0], [.88, 1]], filt: ["hp", [[0, 2500], [.75, 25], [1, 25]]] } },
+  melt: { a: { vol: "x", low: [[0, 1], [.35, 1], [.65, 0]] }, b: { vol: "x", low: [[0, 0], [.35, 0], [.65, 1]] } },
+  slam: { a: { vol: [[0, 1], [.49, 1], [.51, 0]] }, b: { vol: [[0, 0], [.49, 0], [.51, 1]] } },
+  tension: { a: { vol: [[0, 1], [.9, 1], [1, 0]], low: [[0, 1], [.37, 1], [.39, 0]] },
+             b: { vol: [[0, 0], [.1, 1], [1, 1]], low: [[0, 0], [.65, 0], [.67, 1]] } },
+};
+const CONTROLS = { vol: 1, low: 1, mid: 1, high: 1, filt: 0 };  // name: value at rest
+// One control of one side of a transition as keyframes in set time.
+// The mixer does two more things to a recipe before it renders (audio_mixer.py). The bass swap becomes
+// a one-bar move on a 4-bar line (_snap_low_swap). And one track leads: the other sits under it with
+// its mids cut, and they change places over a few bars (LEAD, _lead_envelopes). Both are copied here.
+// Not known from the log: whether a transition landed on a drop, which would put the swap at the end.
+const LEAD = { tension: { db: -6, at: .65, swap: 4, entry: 6, dip: -3 }, melt: { db: -8, at: .7, swap: 8, entry: 8, dip: -4 },
+  rise: { db: -6, at: .75, swap: 8, entry: 6, dip: -3 }, wave: { db: -5.5, at: .6, swap: 6, entry: 4, dip: -2 } };
+const GRID = 4, LONG_BLEND_BARS = 32, VOICE_DIP_DB = -18, amp = db => 10 ** (db / 20);
+function snapLow(bp, n) {
+  if (!bp || n < 2) return bp;
+  const moves = bp.map((p, i) => i && p[1] !== bp[i - 1][1] ? i : 0).filter(Boolean);
+  if (moves.length !== 1) return bp;
+  const i = moves[0], g0 = bp[i - 1][1], g1 = bp[i][1], grid = Math.max(Math.min(GRID, Math.floor(n / 2)), 1);
+  const k = Math.max(1, Math.min(Math.max(Math.round(.5 * (bp[i - 1][0] + bp[i][0]) * n / grid) * grid, n > grid ? grid : 1), n - 1));
+  return [[0, g0], [k / n, g0], [Math.min((k + 1) / n, 1), g1], [1, g1]];
+}
+function resolve(type, n) {
+  const a = { ...R[type].a, low: snapLow(R[type].a.low, n) }, b = { ...R[type].b, low: snapLow(R[type].b.low, n) }, cfg = LEAD[type];
+  if (!cfg || n < 4) return { a, b };
+  const sup = amp(cfg.db), dip = amp(n >= LONG_BLEND_BARS ? VOICE_DIP_DB : cfg.dip), entry = Math.min(cfg.entry / n, .35);
+  let swap = Math.min(cfg.swap / n, .5), h0 = Math.min(Math.max(cfg.at - swap / 2, entry + .02), 1 - swap - .02);
+  if (n > GRID) {
+    const k = Math.max(Math.round(h0 * n / GRID) * GRID, Math.ceil(Math.ceil((entry + .02) * n) / GRID) * GRID);
+    if (k <= n - 2) { h0 = k / n; swap = Math.min(swap, (n - 1 - k) / n); }
+  }
+  const h1 = h0 + swap;
+  Object.assign(a, { vol: [[0, 1], [h0, 1], [h1, sup], [1, 0]], mid: [[0, 1], [h0, 1], [h1, dip], [1, dip]] });
+  Object.assign(b, { vol: [[0, 0], [entry, sup], [h0, sup], [h1, 1], [1, 1]], mid: [[0, dip], [h0, dip], [h1, 1], [1, 1]] });
+  return { a, b };
+}
+TRACKS.forEach(k => { k.rec = k.type && resolve(k.type, k.bars); });
+function recipeLane(rec, who, name, t0, t1) {
+  const bp = rec[who][name], at = f => t0 + f * (t1 - t0);
+  if (!bp) return [[t0, CONTROLS[name]]];
+  if (bp === "x") return Array.from({ length: 13 }, (_, j) => [at(j / 12), who === "a" ? Math.cos(j / 12 * Math.PI / 2) : Math.sin(j / 12 * Math.PI / 2)]);
+  if (name !== "filt") return bp.map(([f, v]) => [at(f), v]);
+  // filter knob: -1 low-pass fully closed, 0 off, +1 high-pass fully up; linear in log Hz like the render
+  return bp[1].map(([f, hz]) => [at(f), bp[0] === "hp" ? clamp(Math.log(hz / 20) / Math.log(100)) : -clamp(Math.log(20000 / hz) / Math.log(100))]);
+}
+TRACKS.forEach((k, i) => {
+  const next = TRACKS[i + 1];
+  k.w = Array.from({ length: 90 }, (_, j) => k.lv[Math.floor(j * k.lv.length / 90)] / 99);
+  k.end = next ? next.full : TOTAL;
+  k.loadAt = i ? k.s - LOAD : -LOAD;
+  // the name appears, the disk runs from the start of the track to the cue point, waits, then plays
+  k.lanes = { pos: [[k.loadAt + NAME, 0], [k.loadAt + NAME + SEEK, k.cue], [k.s, k.cue], [k.end, k.cue + (k.end - k.s) * k.bpm / BPM]] };
+  for (const name in CONTROLS) k.lanes[name] = [
+    ...(i ? recipeLane(k.rec, "b", name, k.s, k.full) : [[0, CONTROLS[name]]]),
+    ...(next ? recipeLane(next.rec, "a", name, next.s, next.full) : name === "vol" ? [[TOTAL, 1], [TOTAL + .1, 0]] : []),
+  ];
+});
+
+// Moves on top of the lanes. u is seconds since the event started; each returns what it changes.
+const TRICKS = {
+  bassCut: { dur: 2 * BAR, label: "BASS CUT", at: (u, d) => ({ low: u < d ? 0 : 1 }) },
+  scratch: { dur: 1.6, label: "SCRATCH", at: (u, d) => ({ pos: u < d ? -.3 * Math.sin(2 * Math.PI * 3.5 * u) * Math.sin(Math.PI * u / d) - .15 * u : -.15 * d }) },
+  rewind: { dur: 1.4, label: "REWIND", at: (u, d) => ({ pos: -4 * BAR * smooth(clamp(u / d)), vol: u < d ? .6 : 1 }) },
+  // one bar repeated four times. `loop` lights IN and OUT on that deck; a move that returns `fx` lights ON/OFF.
+  loop: { dur: 4 * BAR, label: "LOOP", at: (u, d) => ({ pos: -Math.min(Math.floor(u / BAR), d / BAR - 1) * BAR, loop: u < d }) },
+};
+const events = [];  // {t, deck, kind}; the server will fill this for moves that are in the set
+
+function deck(d, t) {
+  let i = d;
+  while (TRACKS[i + 2] && t >= TRACKS[i + 2].loadAt) i += 2;
+  const k = TRACKS[i], next = TRACKS[i + 1], s = { i, k };
+  for (const name in k.lanes) s[name] = interp(k.lanes[name], t);
+  s.state = t < k.loadAt ? "WAITING" : t < k.loadAt + NAME ? "LOADED" : t < k.loadAt + NAME + SEEK ? "FINDING CUE" : t < k.s ? "CUED"
+    : t >= k.end ? "STOPPED" : i && t < k.full ? "MIXING IN" : next && t >= next.s ? "MIXING OUT" : "PLAYING";
+  s.live = t >= k.s && t < k.end;
+  if (!s.live) s.vol = 0;
+  if (t < k.loadAt) Object.assign(s, CONTROLS, { vol: 0 });  // nothing loaded yet: the knobs rest
+  for (const e of events) if (e.deck === d && e.track === i && t >= e.t) {
+    const tr = TRICKS[e.kind], ch = tr.at(t - e.t, tr.dur);
+    if (ch.pos) s.pos = Math.max(0, s.pos + ch.pos);
+    if (ch.loop) s.loop = true; if (ch.fx) s.fx = true;
+    for (const name in CONTROLS) if (name in ch) s[name] *= ch[name];
+    if (t - e.t < tr.dur) s.state = tr.label;
+  }
+  // Playing, the disk follows the track. Searching for the cue it turns at one fast speed for a short time.
+  const found = k.loadAt + NAME + SEEK;
+  s.angle = t < found ? k.cue * PLAY_SPEED - FAST_SPEED * (found - Math.max(t, k.loadAt + NAME)) : s.pos * PLAY_SPEED;
+  if (i && t >= k.s) {  // the push that lines the kicks up, in the first 1.5 s of the track
+    s.angle += k.shift * PLAY_SPEED * smooth(clamp((t - k.s) / 1.5));
+    if (t - k.s < 1.5 && Math.abs(k.shift) > .02) s.state = `NUDGE ${k.shift > 0 ? "+" : "-"}${Math.round(Math.abs(k.shift) * 1000)} MS`;
+  }
+  return s;
+}
+
+// ── what the DJ is doing, in words ──────────────────────────────────────────
+// Built from the same breakpoints that move the knobs, so the line can not disagree with the deck.
+// Each entry is [from, to, priority, text]; at any moment the highest priority wins. The section names
+// (drop, breakdown, ...) are the segmenter's reading of each track and fill the time between moves.
+const SECTION = { intro: "Intro playing", buildup: "Building up", drop: "In the drop", breakdown: "Breakdown", groove: "Riding the groove", outro: "Outro playing" };
+const NARR = (() => {
+  const spans = [], add = (a, b, pri, text) => b > a && spans.push([a, b, pri, text]);
+  TRACKS.forEach((k, i) => {
+    const next = TRACKS[i + 1], me = "AB"[i % 2], other = "AB"[(i + 1) % 2], rate = k.bpm / BPM, from = i ? k.full : 0, to = next ? next.s : TOTAL;
+    k.sec.forEach(([start, label], j) => {  // the track alone: its sections on the set clock
+      const T = x => k.s + (x - k.cue) / rate, end = k.sec[j + 1] ? k.sec[j + 1][0] : k.dur;
+      add(Math.max(T(start), from), Math.min(T(end), to), 0, SECTION[label] || "Letting it play");
+    });
+    if (!i) return;
+    const found = k.loadAt + NAME + SEEK, D = k.full - k.s, at = f => k.s + f * D, { a, b } = k.rec;
+    add(k.loadAt, k.loadAt + NAME, 3, `Loading deck ${me}`); add(k.loadAt + NAME, found, 3, `Finding the cue on deck ${me}`); add(found, found + 6, 3, `Deck ${me} is cued and waiting`);
+    add(k.s, k.full, 1, "Two tracks together");
+    if (Math.abs(k.shift) > .02) add(k.s, k.s + 1.5, 6, "Lining up the kicks");
+    if (k.type === "slam") { add(k.s, at(.49), 2, "Cut coming on the bar line"); add(at(.49), k.full, 5, `Cut to deck ${me}`); return; }
+    if (b.vol.length === 5) {  // the lead rule: entry, hold, handover, fade
+      add(k.s, at(b.vol[1][0]), 4, `Bringing in deck ${me}`); add(at(b.vol[2][0]), at(b.vol[3][0]), 4, `Handing over to deck ${me}`); add(at(b.vol[3][0]), k.full, 2, `Fading out deck ${other}`);
+    }
+    const move = low => low && [low[1][0], low[2][0]], out = move(a.low), inn = move(b.low);
+    if (out && inn && out[0] === inn[0]) add(at(out[0]), at(out[1]), 5, "Swapping the bass");
+    else if (out && inn) { add(at(out[0]), at(out[1]), 5, `Cutting the bass on deck ${other}`); add(at(out[1]), at(inn[0]), 3, "No bass, holding the tension"); add(at(inn[0]), at(inn[1]), 5, `Bass in on deck ${me}`); }
+    for (const [side, text] of [[a, `Filtering out deck ${other}`], [b, `Opening the filter on deck ${me}`]]) if (side.filt)
+      side.filt[1].forEach(([f, hz], j, bp) => j && hz !== bp[j - 1][1] && add(at(bp[j - 1][0]), at(f), 3, text));
+  });
+  const cuts = [...new Set(spans.flatMap(s => [s[0], s[1]]))].sort((x, y) => x - y), line = [];
+  cuts.forEach((c, j) => {
+    const mid = (c + (cuts[j + 1] ?? c + 1)) / 2, top = spans.filter(s => s[0] <= mid && mid < s[1]).sort((x, y) => y[2] - x[2])[0];
+    const text = cuts[j + 1] === undefined ? "End of the set" : top ? top[3] : "Letting it play";
+    if (!line.length || line.at(-1)[1] !== text) line.push([c, text]);
+  });
+  // a line shorter than 1.2 s would only flicker: the line before it stays instead
+  for (let j = line.length - 2; j > 0; j--) if (line[j + 1][0] - line[j][0] < 1.2) line.splice(j, 1);
+  for (let j = line.length - 1; j > 0; j--) if (line[j][1] === line[j - 1][1]) line.splice(j, 1);
+  return line;
+})();
+function narration(t) {
+  const j = Math.max(0, NARR.findLastIndex(n => n[0] <= t)), next = NARR[j + 1];
+  if (!next) return [NARR[j][1], ""];
+  const left = next[0] - t, bars = Math.ceil(left / BAR);
+  return [NARR[j][1], `Next · ${next[1]} ${bars <= 16 ? `in ${bars} bar${bars > 1 ? "s" : ""}` : `in ${mmss(left)}`}`];
+}
+
+// ── drawing ──────────────────────────────────────────────────────────────────
+// One console, several deck designs. Screen, mixer, pitch and buttons are shared. A design is an
+// entry in VIEWS: `body` draws what sits under the screen, `draw` moves it from the deck state.
+const $ = id => document.getElementById(id);
+const set = (id, k, v) => { const el = $(id); if (el) el.setAttribute(k, v); };
+const lit = (el, on, c) => { el.setAttribute("fill", on ? c : el.dataset.off || "var(--line)"); el.classList.toggle("lit", !!on); };
+const DEFS = `<defs>
+    <linearGradient id="gBody" x2="0" y2="1"><stop offset="0" stop-color="var(--raised)"/><stop offset="1" stop-color="var(--surface)"/></linearGradient>
+    <radialGradient id="gKnob" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#47504A"/><stop offset=".6" stop-color="#1C211E"/><stop offset="1" stop-color="#0C0E0D"/></radialGradient>
+    <radialGradient id="gVinyl"><stop offset=".38" stop-color="#040505"/><stop offset=".7" stop-color="#161A17"/><stop offset="1" stop-color="#040505"/></radialGradient>
+    <radialGradient id="gPlat"><stop offset=".9" stop-color="#2B322D"/><stop offset=".97" stop-color="#59625B"/><stop offset="1" stop-color="#1A1F1C"/></radialGradient>
+    <radialGradient id="gJog"><stop offset="0" stop-color="#101412"/><stop offset=".85" stop-color="#1F2522"/><stop offset="1" stop-color="#0A0C0B"/></radialGradient>
+    <linearGradient id="gMetal" x2="0" y2="1"><stop offset="0" stop-color="#F4F7F4"/><stop offset=".45" stop-color="#9AA39C"/><stop offset=".55" stop-color="#6E776F"/><stop offset="1" stop-color="#C9D0CA"/></linearGradient>
+    <linearGradient id="gBase" x2="0" y2="1"><stop offset="0" stop-color="#303134"/><stop offset="1" stop-color="#1D1E20"/></linearGradient>
+    <radialGradient id="gJog2"><stop offset="0" stop-color="#2E2F32"/><stop offset=".7" stop-color="#252629"/><stop offset="1" stop-color="#161719"/></radialGradient>
+    <linearGradient id="gKey" x2="0" y2="1"><stop offset="0" stop-color="#45474B"/><stop offset=".5" stop-color="#2A2B2E"/><stop offset="1" stop-color="#18191B"/></linearGradient>
+    <filter id="dropS" x="-30%" y="-40%" width="160%" height="200%"><feDropShadow dx=".8" dy="1.8" stdDeviation="1.1" flood-color="#000" flood-opacity=".45"/></filter>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="drop" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="2" dy="5" stdDeviation="3" flood-color="#000" flood-opacity=".7"/></filter>
+  </defs>`;
+const screws = (w, h) => [[10, 10], [w - 10, 10], [10, h - 10], [w - 10, h - 10]].map(([x, y]) => `<g transform="translate(${x} ${y})"><circle r="3.2" fill="var(--raised)" stroke="var(--line)"/><path d="M-2 0h4" stroke="var(--muted)" stroke-width=".8" transform="rotate(35)"/></g>`).join("");
+const knob = (id, x, y, r) => `<g transform="translate(${x} ${y})">
+  ${Array.from({ length: 11 }, (_, j) => `<path d="M0 ${-r - 3.5}v${j % 5 ? -2.5 : -5}" stroke="var(--${j % 5 ? "line" : "muted"})" transform="rotate(${-135 + j * 27})"/>`).join("")}
+  <circle r="${r + 1}" fill="var(--well)"/><circle r="${r - 1}" fill="url(#gKnob)" stroke="#000" filter="url(#drop)"/>
+  ${VIEWS[view].base ? `<circle r="${r - 2.5}" fill="none" stroke="#000" stroke-width="3" stroke-dasharray="1.6 1.6" opacity=".7"/><circle r="${r * .62}" fill="#1E1F21" stroke="#3A3B3D" stroke-width=".7"/>`
+    : `<circle r="${r * .55}" fill="none" stroke="var(--line)" stroke-width=".7"/>`}
+  <g id="${id}"><path d="M0 ${-r + 2}V${-r * .3}" stroke="${VIEWS[view].base ? "#fff" : "currentColor"}" stroke-width="2.6" stroke-linecap="round"/></g></g>`;
+// Fader caps, centred on 0 0, w wide and h tall. The cap style is one choice for the whole console.
+let capStyle = 1;  // B, the ribbed cap (Anas, 2026-12-11)
+const CAPS = [
+  (w, h) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="2" fill="url(#gKnob)" stroke="var(--muted)"/><path d="M${-w / 2 + 4} 0h${w - 8}" stroke="currentColor" stroke-width="2"/>`,
+  (w, h) => `<rect x="${-w / 2}" y="${-h / 2 - 2}" width="${w}" height="${h + 4}" rx="2.5" fill="url(#gKnob)" stroke="#000"/>${[-2, -1, 1, 2].map(j =>
+    `<path d="M${-w / 2 + 2} ${j * 3.6}h${w - 4}" stroke="#000" stroke-width="1.6"/><path d="M${-w / 2 + 2} ${j * 3.6 + 1.2}h${w - 4}" stroke="#59625B" stroke-width=".6"/>`).join("")}<path d="M${-w / 2 + 1} 0h${w - 2}" stroke="currentColor" stroke-width="2.4"/>`,
+  (w, h) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="3" fill="#070908" stroke="var(--metal)" stroke-width="1.2"/><path d="M${-w / 2 + 3} ${-h / 2 + 2.5}h${w - 6}" stroke="#fff" opacity=".25"/>
+    <rect x="${-w / 2 + 4}" y="-2" width="${w - 8}" height="4" rx="2" fill="currentColor" filter="url(#glow)"/>`,
+  (w, h) => `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${h / 2}" fill="url(#gKnob)" stroke="var(--muted)"/><circle r="3.2" fill="currentColor" filter="url(#glow)"/>`,
+  (w, h) => `<rect x="${-w / 2}" y="${-h / 2 - 1}" width="${w}" height="${h + 2}" rx="1.5" fill="url(#gMetal)" stroke="#000"/><rect x="${-w / 2}" y="-1.5" width="${w}" height="3" fill="#0B0D0C"/><rect x="${-w / 2 + 3}" y="-.6" width="${w - 6}" height="1.2" fill="currentColor"/>`,
+];
+const cap = (w, h) => `<g filter="url(#drop)">${CAPS[capStyle](w, h)}</g>`;
+const pitch = (id, x, y) => `<text x="${x}" y="${y - 8}" text-anchor="middle" font-size="9" letter-spacing="1">PITCH</text>
+  ${Array.from({ length: 9 }, (_, j) => `<path d="M${x - 16} ${y + 6 + j * 12}h${j === 4 ? 9 : 5}" stroke="var(--${j === 4 ? "muted" : "line"})"/>`).join("")}
+  <rect x="${x - 2.5}" y="${y}" width="5" height="108" rx="2.5" fill="var(--well)" stroke="var(--line)"/>
+  <g id="${id}pitch"><g transform="translate(${x} ${y + 54})">${cap(26, 16)}</g></g>
+  <text x="${x}" y="${y + 124}" text-anchor="middle" font-size="10" id="${id}pct"></text>`;
+const pad = (id, key, x, y, w = 56) => `<rect id="${id}${key}" data-off="var(--raised)" x="${x}" y="${y}" width="${w}" height="26" rx="4" fill="var(--raised)" stroke="var(--line)" stroke-width="1.5"/>
+  <text x="${x + w / 2}" y="${y + 17}" text-anchor="middle" font-size="10" id="${id}${key}t">${key.toUpperCase()}</text>`;
+const screen = (id, c) => `<rect x="22" y="18" width="356" height="132" rx="5" fill="var(--well)" stroke="var(--line)" class="mask"/>
+  <foreignObject x="32" y="24" width="270" height="66"><div xmlns="http://www.w3.org/1999/xhtml" class="screen">
+    <div class="state" id="${id}state" style="color:${c}"></div><div class="title" id="${id}title"></div><div class="meta" id="${id}meta"></div></div></foreignObject>
+  <g id="${id}beat" display="none">${[0, 1, 2, 3].map(j => `<rect x="${322 + j * 12}" y="27" width="9" height="9" rx="1.5" fill="var(--line)"/>`).join("")}</g>
+  <text x="368" y="42" text-anchor="end" font-size="16" font-weight="700" id="${id}bpm" style="fill:var(--text)"></text><text x="368" y="54" text-anchor="end" font-size="9">BPM</text>
+  <g id="${id}wave" class="keep" transform="translate(32 96)"></g>
+  <rect id="${id}played" class="mask" x="32" y="96" height="32" fill="var(--well)" opacity=".6"/>
+  <g id="${id}marks"></g><path id="${id}head" d="M0 93v38" stroke="#fff" stroke-width="2"/>
+  <text x="32" y="144" font-size="10" id="${id}bar"></text><text x="368" y="144" text-anchor="end" font-size="10" id="${id}left"></text>`;
+
+// 1. Turntable: a record, a tonearm that sits where the track is, a light ring for how far it has played.
+const turntable = {
+  body: id => `<g transform="translate(160 296)">
+      <circle r="137" fill="var(--well)"/><circle r="135" fill="var(--raised)" stroke="var(--line)"/><circle r="130" fill="url(#gPlat)"/>
+      <g id="${id}plat">
+        <circle r="127" fill="none" stroke="var(--muted)" stroke-width="3" stroke-dasharray="1.6 4.4" opacity=".55"/>
+        <circle r="121" fill="url(#gVinyl)" stroke="#000"/>
+        ${[116, 109, 103, 96, 88, 81, 75, 68, 60].map((r, j) => `<circle r="${r}" fill="none" stroke="#${j % 3 ? "1B201D" : "262D28"}" stroke-width="${j % 3 ? .8 : 1.4}"/>`).join("")}
+        <circle r="50" fill="currentColor"/><path d="M-1.5 -118h3v64h-3z" fill="#fff" opacity=".9"/>
+        <text id="${id}num" y="-16" text-anchor="middle" font-size="20" font-weight="700" style="fill:#0B0D0C"></text>
+        <text y="30" text-anchor="middle" font-size="7" letter-spacing="2" style="fill:#0B0D0C">AI DJ · 33 RPM</text>
+      </g>
+      <path d="M0 0L-70 -99A121 121 0 0 1 -38 -115zM0 0L70 99A121 121 0 0 1 38 115z" fill="#fff" opacity=".045" class="shine"/>
+      <circle r="4.5" fill="var(--metal)"/>
+      <circle id="${id}ring" r="133" fill="none" stroke="currentColor" stroke-width="2.5" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)" filter="url(#glow)"/>
+    </g>
+    <circle cx="322" cy="186" r="17" fill="var(--well)" stroke="var(--line)"/><circle cx="322" cy="186" r="10" fill="var(--raised)" stroke="var(--muted)"/>
+    <g id="${id}arm" filter="url(#drop)"><path d="M-34 0H176" stroke="var(--metal)" stroke-width="4" stroke-linecap="round"/><rect x="-44" y="-8" width="20" height="16" rx="3" fill="var(--muted)"/>
+      <path d="M168 -7h22l4 5v9h-26z" fill="currentColor"/><circle r="5" fill="var(--well)"/></g>
+    ${pitch(id, 362, 232)}${pad(id, "cue", 334, 370)}${pad(id, "play", 334, 402)}`,
+  draw(id, s, k, named, t) {
+    set(id + "plat", "transform", `rotate(${s.angle % 360})`);
+    // the needle goes from the outer groove to the label as the track plays; 48 is off the record
+    const phi = !named ? 48 : s.state === "LOADED" ? 48 - 12.4 * smooth(clamp((t - k.loadAt) / NAME)) : 35.6 - 20.4 * s.pos / k.dur;
+    set(id + "arm", "transform", `translate(322 186) rotate(${145.8 - phi})`);
+  },
+};
+// 2. Club player: a jog wheel with a display in its centre, as on the players in clubs.
+const jogDisk = (id, x, y) => `<g transform="translate(${x} ${y})">
+      <circle r="128" fill="var(--well)"/><circle r="126" fill="var(--raised)" stroke="var(--line)"/>
+      <circle id="${id}ring" r="121" fill="none" stroke="currentColor" stroke-width="4" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)" filter="url(#glow)"/>
+      <g id="${id}plat">
+        <circle r="116" fill="url(#gPlat)"/><circle r="113" fill="none" stroke="var(--muted)" stroke-width="3" stroke-dasharray="1.6 4.4" opacity=".55"/>
+        <circle r="108" fill="url(#gVinyl)" stroke="#000"/>
+        ${[103, 97, 91, 85, 79, 73, 67, 62].map((r, j) => `<circle r="${r}" fill="none" stroke="#${j % 3 ? "1B201D" : "262D28"}" stroke-width="${j % 3 ? .8 : 1.4}"/>`).join("")}
+        <path d="M-1.5 -105h3v46h-3z" fill="#fff" opacity=".9"/>
+      </g>
+      <path d="M0 0L-62 -88A108 108 0 0 1 -34 -102zM0 0L62 88A108 108 0 0 1 34 102z" fill="#fff" opacity=".045" class="shine"/>
+      <circle r="56" fill="var(--well)" stroke="var(--line)" stroke-width="2" class="mask"/>
+      <circle id="${id}inner" r="50" fill="none" stroke="currentColor" stroke-width="2" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90)" opacity=".7"/>
+      <text id="${id}num" y="-6" text-anchor="middle" font-size="30" font-weight="700" style="fill:currentColor"></text>
+      <text id="${id}jogt" y="16" text-anchor="middle" font-size="12" style="fill:var(--text)"></text>
+      <text id="${id}jogs" y="32" text-anchor="middle" font-size="8" letter-spacing="1"></text>
+    </g>`;
+const jog = {
+  body: id => `${jogDisk(id, 200, 300)}
+    ${pad(id, "cue", 14, 344, 50)}${pad(id, "play", 14, 376, 50)}${pitch(id, 366, 232)}
+    ${["SYNC", "MASTER"].map((l, j) => `<circle cx="22" cy="${178 + j * 18}" r="3.5" fill="var(--line)" id="${id}led${j}"/><text x="32" y="${181 + j * 18}" font-size="8">${l}</text>`).join("")}`,
+  draw(id, s, k, named) {
+    set(id + "plat", "transform", `rotate(${s.angle % 360})`);
+    const beats = (s.pos - k.cue) / (60 / k.bpm);
+    set(id + "inner", "stroke-dasharray", `${s.live ? 100 * ((beats / 4) % 1) : 0} 100`);  // one turn of the inner ring is one bar
+    $(id + "jogt").textContent = named ? mmss(s.pos) : ""; $(id + "jogs").textContent = named ? (s.live ? "BAR" : s.state === "CUED" ? "AT CUE" : "") : "";
+    if ($(id + "led0")) { lit($(id + "led0"), s.live, "currentColor"); lit($(id + "led1"), s.live && s.vol > .5, "#fff"); }
+  },
+};
+// 3. Tape machine: two reels. The tape moves from the left reel to the right one as the track plays,
+// so the reels show the position. Finding the cue and a rewind wind the tape.
+const reel = (id, n, x) => `<g transform="translate(${x} 266)">
+    <circle r="80" fill="var(--well)" stroke="var(--line)"/>
+    <circle id="${id}pk${n}" r="30" fill="#3A2A1C" stroke="#5A4330"/>
+    <g id="${id}rl${n}"><circle r="78" fill="none" stroke="var(--muted)" stroke-width="1.5" opacity=".5"/>
+      ${[0, 120, 240].map(a => `<path d="M-13 -34A36 36 0 0 1 13 -34L24 -70A74 74 0 0 0 -24 -70z" fill="var(--well)" stroke="var(--muted)" opacity=".5" transform="rotate(${a})" class="mask"/>`).join("")}
+      <circle r="26" fill="url(#gKnob)" stroke="#000"/>${[0, 120, 240].map(a => `<circle cy="-15" r="5" fill="var(--well)" transform="rotate(${a})"/>`).join("")}
+      <circle r="5" fill="currentColor"/></g></g>`;
+const tape = {
+  body: id => `${reel(id, 0, 92)}${reel(id, 1, 258)}
+    <path id="${id}tape" fill="none" stroke="#5A4330" stroke-width="3"/>
+    ${[40, 310].map(x => `<circle cx="${x}" cy="404" r="9" fill="url(#gKnob)" stroke="var(--muted)"/>`).join("")}
+    <rect x="140" y="384" width="70" height="34" rx="4" fill="url(#gKnob)" stroke="var(--muted)"/><rect x="168" y="384" width="14" height="14" fill="var(--metal)"/>
+    <circle id="${id}led0" cx="150" cy="410" r="3.5" fill="var(--line)"/><text x="160" y="413" font-size="8">HEAD</text>
+    <text id="${id}num" x="175" y="186" text-anchor="middle" font-size="16" font-weight="700" style="fill:currentColor"></text>
+    ${pitch(id, 366, 190)}${pad(id, "cue", 338, 330, 52)}${pad(id, "play", 338, 362, 52)}`,
+  draw(id, s, k, named) {
+    const p = named ? clamp(s.pos / k.dur) : 0, r = [28 + 46 * Math.sqrt(1 - p), 28 + 46 * Math.sqrt(p)];
+    r.forEach((v, n) => { set(id + "pk" + n, "r", v); set(id + "rl" + n, "transform", `rotate(${(s.angle * 30 / v) % 360})`); });  // a small pack turns faster
+    set(id + "tape", "d", `M${92 - r[0]} 266L33 398A9 9 0 0 0 44 412L140 398H210L306 412A9 9 0 0 0 317 398L${258 + r[1]} 266`);
+    lit($(id + "led0"), s.live, "currentColor");
+  },
+};
+// 5. Controller: one base for both decks and the mixer, flat jog wheels with a ribbed edge and a lit
+// centre ring, round cue and play buttons, eight square pads, charcoal and orange.
+// The small keys: pale silicone caps with dark labels, the CUE keys in orange (Anas, 2026-12-12).
+// cap draws the key, off is its unlit fill, ink the label colour; a lit key fills its cap and the label turns dark.
+const keyStyle = 0, KEYS = [
+  { name: "Silicone", fills: true, off: o => o ? "#6E4A2C" : "#A4A8A5", ink: o => o ? "#F0D6BC" : "#0B0D0C", cap: (x, y, w, o, id) => `<rect x="${x - .6}" y="${y - .6}" width="${w + 1.2}" height="15.2" rx="3" fill="#050506"/>
+    <rect ${id} x="${x}" y="${y}" width="${w}" height="14" rx="2.5" fill="${o ? "#6E4A2C" : "#A4A8A5"}" stroke="#000" stroke-width=".3" filter="url(#dropS)"/><rect x="${x + 1.5}" y="${y + 1}" width="${w - 3}" height="1.2" rx=".6" fill="#fff" opacity=".4"/>` },
+];
+// Controls that only make the controller look complete. Nothing in the set moves them.
+const dummy = {
+  knob: (x, y, r, label) => `${knob("", x, y, r)}<text x="${x}" y="${y - r - 9}" text-anchor="middle" font-size="7">${label}</text>`,
+  round: (x, y, r, label = "", id = "") => `<circle ${id && `id="${id}" data-off="#5C3410"`} cx="${x}" cy="${y}" r="${r}" fill="var(--pad)" stroke="#000" stroke-opacity=".3" stroke-width=".6" filter="url(#glow)"/><circle cx="${x - r * .25}" cy="${y - r * .3}" r="${r * .45}" fill="#fff" opacity=".18"/>
+    ${label && `<text x="${x}" y="${y + r + 11}" text-anchor="middle" font-size="7">${label}</text>`}`,
+  key: (x, y, w, label = "", orange = false, id = "") => { const K = KEYS[keyStyle];
+    return K.cap(x, y, w, orange, id && `id="${id}" data-off="${K.off(orange)}"`) + (label && `<text ${id && `id="${id}t"`} x="${x + w / 2 + (K.dx ? K.dx(w) : 0)}" y="${y + 9.6}" text-anchor="middle" font-size="7" font-weight="700" ${K.glow ? 'filter="url(#glow)"' : ""} style="fill:${K.ink(orange)}">${label}</text>`); },
+};
+const controller = {
+  mixerExtra: () => `${dummy.key(82, 6, 30, "LOAD", false, "d0load")}${dummy.key(148, 6, 30, "LOAD", false, "d1load")}<circle cx="130" cy="13" r="10" fill="url(#gKnob)" stroke="#000" filter="url(#drop)"/><circle cx="130" cy="13" r="5" fill="none" stroke="#4A4B4D"/>
+    ${dummy.knob(36, 108, 11, "MIC")}${dummy.round(36, 160, 8, "LOW CUT A", "mcut0")}${dummy.knob(36, 222, 11, "MIX")}${dummy.knob(36, 276, 11, "PHONES")}${dummy.round(36, 326, 8, "LOW CUT B", "mcut1")}
+    ${dummy.key(21, 360, 30, "CUE A", true, "d0pfl")}${dummy.key(21, 380, 30, "CUE B", true, "d1pfl")}
+    ${dummy.knob(224, 72, 12, "MASTER")}${dummy.key(209, 96, 30, "CUE", true)}
+    <text x="224" y="136" text-anchor="middle" font-size="7">BEAT FX</text><rect x="208" y="144" width="32" height="12" rx="3" fill="#0B0B0C" stroke="#4A4B4D"/><rect x="219" y="145.5" width="10" height="9" rx="2" fill="var(--metal)"/>
+    <text x="224" y="170" text-anchor="middle" font-size="6">1 · 2 · 1&amp;2</text>
+    ${dummy.key(209, 184, 30, "SELECT")}${dummy.key(207, 214, 15, "◀")}${dummy.key(226, 214, 15, "▶")}<text x="224" y="210" text-anchor="middle" font-size="6.5">BEAT</text>
+    ${dummy.knob(224, 276, 12, "DEPTH")}${dummy.round(224, 326, 8, "FILTER", "mfx")}`,
+  base: `<rect x=".5" y="-15.5" width="1079" height="469" rx="16" fill="url(#gBase)" stroke="#000"/><rect x="4" y="-12" width="1072" height="462" rx="13" fill="none" stroke="#fff" opacity=".06"/>
+    <path d="M405 0V438M675 0V438" stroke="#000" stroke-width="2"/><path d="M406.5 0V438M676.5 0V438" stroke="#fff" opacity=".05"/>`,
+  body: id => `${jogDisk(id, 192, 298)}
+    ${dummy.round(334, 176, 8, "SYNC", id + "sync")}${dummy.round(366, 176, 8, "KEY LOCK", id + "key")}
+    ${dummy.key(16, 170, 22, "◀")}${dummy.key(42, 170, 22, "▶")}<text x="40" y="195" text-anchor="middle" font-size="7">LOOP</text>${dummy.round(88, 176, 8, "MASTER", id + "master")}
+    ${dummy.key(14, 292, 26, "SHIFT")}
+    ${pitch(id, 364, 236).replace("PITCH", "TEMPO")}
+    ${[["cue", 350], ["play", 404]].map(([k, y]) => `<circle cx="34" cy="${y}" r="24" fill="#0B0B0C"/><circle cx="34" cy="${y}" r="21" fill="none" stroke="var(--metal)" stroke-width="2" opacity=".8"/>
+      <circle id="${id}${k}" data-off="#1A1B1D" cx="34" cy="${y}" r="18" fill="#1A1B1D" stroke="#000"/><text id="${id}${k}t" x="34" y="${y + 4}" text-anchor="middle" font-size="10">${k.toUpperCase()}</text>`).join("")}`,
+  draw(id, s, k, named, t, lead, other) {
+    jog.draw(id, s, k, named);
+    const K = KEYS[keyStyle], key = (name, on, c, orange) => { lit($(id + name), on, c); $(id + name + "t").style.fill = on && K.fills ? "#0B0D0C" : K.ink(orange); };
+    // A round button glows only while its state is on, as on real equipment.
+    const lamp = (name, on) => { lit($(name), on, "var(--pad)"); set(name, "filter", on ? "url(#glow)" : ""); };
+    lamp(id + "master", lead);  // the deck in front
+    // SYNC: the track is stretched to the set tempo and its kicks are lined up, from the cue point on.
+    // KEY LOCK: the stretch keeps the pitch, so it is on for as long as the track is on the deck.
+    lamp(id + "sync", named && t >= k.loadAt + NAME + SEEK && t < k.end); lamp(id + "key", named && t >= k.loadAt && t < k.end);
+    lamp("mcut" + id[1], s.live && s.low < .5);  // this deck's bass is cut
+    if (id === "d1") lamp("mfx", [s, other].some(q => q.live && q.filt !== 0) || !!(s.fx || other.fx));  // a filter is working
+    key("pfl", named && t < k.s, "var(--pad)", true);  // loaded and waiting: the deck in the headphones
+    key("load", s.state === "LOADED" || s.state === "FINDING CUE", "#fff", false);
+  },
+};
+const VIEWS = { turntable, jog, tape, blueprint: turntable, controller };  // blueprint is the turntable drawn as lines (CSS)
+
+function deckSvg(d) {
+  const c = "var(--deck)", id = "d" + d;
+  return `<g transform="translate(${d ? 680 : 0} 0)" style="color:${c}">
+    ${VIEWS[view].base ? "" : `<rect x=".5" y=".5" width="399" height="439" rx="8" fill="url(#gBody)" stroke="var(--line)"/>${screws(400, 440)}
+    <text x="22" y="430" font-size="11" letter-spacing="2" style="fill:${c}">DECK ${"AB"[d]}</text>`}
+    ${screen(id, c)}${VIEWS[view].body(id, d)}
+  </g>`;
+}
+function mixerSvg() {
+  const tight = !!VIEWS[view].base, ch = d => { const x = tight ? (d ? 160 : 100) : d ? 194 : 66, id = "m" + d;
+    return `<g style="color:var(--deck)">${knob(id + "gain", x, 62, 12)}${knob(id + "high", x, 112, 14)}${knob(id + "mid", x, 162, 14)}${knob(id + "low", x, 212, 14)}${knob(id + "filt", x, 268, 19)}
+      ${Array.from({ length: 6 }, (_, j) => `<path d="M${x - 22} ${312 + j * 16}h6M${x + 16} ${312 + j * 16}h6" stroke="var(--line)"/>`).join("")}
+      <rect x="${x - 2.5}" y="306" width="5" height="92" rx="2.5" fill="var(--well)" stroke="var(--line)"/>
+      <g id="${id}fader"><g transform="translate(${x} 0)">${cap(32, 18)}</g></g>
+      <g id="${id}meter" transform="translate(${d ? 134 : 119} 306)">${Array.from({ length: 12 }, (_, j) => `<rect y="${(11 - j) * 7.7}" width="7" height="5.6" rx="1" fill="var(--line)"/>`).join("")}</g>
+      <text x="${x}" y="36" text-anchor="middle" font-size="11" letter-spacing="2" style="fill:currentColor">${"AB"[d]}</text></g>`; };
+  return `<g transform="translate(410 0)">
+    ${VIEWS[view].base ? "" : `<rect x=".5" y=".5" width="259" height="439" rx="8" fill="url(#gBody)" stroke="var(--line)"/>${screws(260, 440)}`}
+    ${[["GAIN", 66], ["HIGH", 116], ["MID", 166], ["LOW", 216], ["FILTER", tight ? 244 : 266]].map(([l, y]) => `<text x="130" y="${y}" text-anchor="middle" font-size="${tight ? 7.5 : 10}" letter-spacing="${tight ? 0 : 1}">${l}</text>`).join("")}
+    ${tight ? "" : `<text x="130" y="279" text-anchor="middle" font-size="8">LP · HP</text>`}${VIEWS[view].mixerExtra?.() || ""}
+    ${ch(0)}${ch(1)}
+    <rect x="62" y="417.5" width="136" height="5" rx="2.5" fill="var(--well)" stroke="var(--line)"/>
+    <g id="xf"><g transform="translate(0 420) rotate(90)" style="color:var(--text)">${cap(26, 18)}</g></g>
+  </g>`;
+}
+let shown = [-1, -1];
+function drawConsole(ds, t, pulse) {
+  const lead = ds[1].vol > ds[0].vol || (ds[1].vol === ds[0].vol && !ds[0].live) ? 1 : 0;
+  ds.forEach((s, d) => {
+    const id = "d" + d, k = s.k, c = "var(--deck)", named = s.state !== "WAITING";
+    if (shown[d] !== (named ? s.i : -2)) {  // a new track on this deck: text, level curve and marks change once
+      shown[d] = named ? s.i : -2;
+      $(id + "title").textContent = named ? k.title : "No track"; $(id + "num").textContent = named ? s.i + 1 : "";
+      $(id + "meta").textContent = named ? `${k.artist} · ${k.key}` : ""; $(id + "bpm").textContent = named ? k.bpm : "";
+      $(id + "wave").innerHTML = named ? k.w.map((v, j) => `<rect x="${j * 3.733}" y="${16 - v * 16}" width="2.5" height="${v * 32}" fill="${c}" opacity=".85"/>`).join("") : "";
+      const x = p => 32 + 336 * p / k.dur, out = k.cue + (TRACKS[s.i + 1] ? TRACKS[s.i + 1].s - k.s : k.end - k.s) * k.bpm / BPM;
+      $(id + "marks").innerHTML = named ? `<path d="M${x(k.cue) - 5} 91h10l-5 6z" fill="#fff"/><path d="M${x(k.cue)} 96v32" stroke="#fff" opacity=".6"/>
+        <path d="M${x(out)} 92v38" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="3 2"/>` : "";
+      const pct = (BPM / k.bpm - 1) * 100;
+      set(id + "pitch", "transform", `translate(0 ${named ? -pct * 12 : 0})`); $(id + "pct").textContent = named ? (pct > 0 ? "+" : "") + pct.toFixed(1) + " %" : "";
+    }
+    $(id + "state").textContent = s.state;
+    set(id + "ring", "stroke-dasharray", `${named ? 100 * s.pos / k.dur : 0} 100`);
+    const hx = 32 + 336 * (named ? s.pos / k.dur : 0), beats = (s.pos - k.cue) / (60 / k.bpm);
+    set(id + "played", "width", hx - 32); set(id + "head", "transform", `translate(${hx} 0)`); set(id + "head", "opacity", +named);
+    $(id + "bar").textContent = named && s.pos >= k.cue ? `BAR ${k.bar0 + Math.floor(beats / 4)}` : named ? `${mmss(s.pos)} TO CUE ${mmss(k.cue)}` : "";
+    $(id + "left").textContent = s.live ? `-${mmss(k.end - t)}` : "";
+    [...$(id + "beat").children].forEach((r, j) => lit(r, s.live && j === Math.floor(beats) % 4, j ? c : "#fff"));
+    lit($(id + "play"), s.live, c); set(id + "play", "filter", s.live ? "url(#glow)" : ""); $(id + "playt").style.fill = s.live ? "#0B0D0C" : "";
+    lit($(id + "cue"), s.state === "CUED", "var(--pad)"); $(id + "cuet").style.fill = s.state === "CUED" ? "#0B0D0C" : "";
+    VIEWS[view].draw(id, s, k, named, t, d === lead && s.live, ds[1 - d]);
+    const m = "m" + d, rot = (name, a) => set(m + name, "transform", `rotate(${a})`);
+    rot("gain", named ? 135 * k.gain / 12 : 0); /* 12 dB is the full turn */ rot("high", -135 * (1 - s.high)); rot("mid", -135 * (1 - s.mid)); rot("low", -135 * (1 - s.low)); rot("filt", 135 * s.filt);
+    set(m + "fader", "transform", `translate(0 ${390 - 76 * s.vol})`);
+    const q = Math.min(k.lv.length - 1, Math.floor(s.pos));  // the measured level and bass of this second of the track
+    const n = s.live ? Math.round(12 * s.vol * (.7 * k.lv[q] + .3 * k.lo[q] * s.low) / 99 * (.85 + .15 * pulse)) : 0;
+    [...$(m + "meter").children].forEach((r, j) => lit(r, j < n, j > 9 ? "var(--warn)" : c));
+  });
+  const sum = ds[0].vol + ds[1].vol;
+  set("xf", "transform", `translate(${62 + 136 * (sum ? ds[1].vol / sum : .5)} 0)`);
+}
+function draw(t) {
+  const pulse = Math.exp(-4 * ((t * BPM / 60) % 1)), ds = [deck(0, t), deck(1, t)];
+  drawConsole(ds, t, pulse);
+  if (phase !== "playing") {  // before the set starts the headline belongs to the steps of the build
+    if (phase === "building" && playing) head({ LOADED: "Loading deck A", "FINDING CUE": "Finding the cue on deck A" }[ds[0].state] || "Deck A is cued", "Step 4 of 4 · starting");
+    return;
+  }
+
+  const j = TRACKS.findIndex((k, i) => i && t >= k.s && t < k.full), now = TRACKS.findLast(k => t >= k.full);
+  const [doing, coming] = narration(t);
+  if ($("headline").textContent !== doing) $("headline").textContent = doing;
+  $("eyebrow").textContent = coming;
+  const cur = j > 0 ? j : TRACKS.indexOf(now);
+  [...$("list").children].forEach((li, i) => li.firstChild.setAttribute("aria-current", i === cur));
+  $("clock").textContent = mmss(t);
+  $("tl").firstChild.firstChild.style.width = `${100 * t / TOTAL}%`; set("tl", "aria-valuenow", Math.round(t));
+}
+
+$("list").innerHTML = TRACKS.map(k => `<li><button data-t="${Math.max(0, k.loadAt - 3)}"><span class="t">${mmss(k.s)}</span>
+  <span class="n">${k.title}</span><span class="x">${k.type ? `${k.type}, ${k.bars} bars` : "opens the set"}</span></button></li>`).join("");
+
+const SPEED = +new URLSearchParams(location.search).get("speed") || 1;  // ?speed=8 to watch the set faster
+let view = "controller", t = -30, playing = false, last = 0, phase = "home", timers = [];
+const setPlay = p => { playing = p; $("play").textContent = p ? "❚❚" : "▶"; $("play").setAttribute("aria-label", p ? "Pause" : "Play"); };
+const seek = x => { t = Math.max(0, Math.min(TOTAL, x)); draw(t); };
+$("play").onclick = () => setPlay(!playing);
+$("list").onclick = e => { const b = e.target.closest("button"); if (b) seek(+b.dataset.t); };
+$("tl").onclick = e => { const r = $("tl").getBoundingClientRect(); seek(TOTAL * (e.clientX - r.left) / r.width); };
+$("tl").onkeydown = e => { if (e.key === "ArrowRight") seek(t + 10); if (e.key === "ArrowLeft") seek(t - 10); };
+function frame(ms) {
+  const dt = Math.min(.1, (ms - last) / 1000); last = ms;
+  if (playing) { t += dt * SPEED; if (phase === "building" && t >= -19) { t = 0; enter("playing"); } if (t >= TOTAL) { t = TOTAL; setPlay(false); } draw(t); }
+  requestAnimationFrame(frame);
+}
+function show(v) {
+  view = v; shown = [-1, -1];
+  $("stage").innerHTML = `<div><svg class="${v === "blueprint" ? "wire" : ""}" viewBox="${VIEWS[v].base ? "0 -16 1080 470" : "0 0 1080 440"}" role="img" aria-label="Two decks and a mixer that follow the set">${DEFS}${VIEWS[v].base || ""}${deckSvg(0)}${mixerSvg()}${deckSvg(1)}</svg></div>`;
+  draw(t);
+}
+// ── the three states of the page: home, building, playing ───────────────────
+// The build steps are timed by hand here. Later each one is a message from the server.
+const SUMMARY = "Building a 25-minute techno set with high energy. Tell me if you want it longer, harder or calmer.";
+const DEMO = "Demo: every request plays the same pregenerated techno set for now.";
+function head(big, small) { if ($("headline").textContent !== big) $("headline").textContent = big; $("eyebrow").textContent = small; }
+function enter(p) { phase = p; document.body.dataset.phase = p; }
+function say(who, text) { const p = document.createElement("p"); p.className = who; p.textContent = text; $("chat").append(p); $("chat").scrollTop = $("chat").scrollHeight; }
+const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+function home() {
+  timers.forEach(clearTimeout); timers = []; events.length = 0; enter("home"); setPlay(false); t = -30;
+  $("chat").innerHTML = ""; [...$("list").children].forEach(li => li.classList.contains("queued") ? li.remove() : (li.hidden = true)); draw(t);
+}
+function build(text) {
+  text = text.trim().slice(0, 500); if (!text) return;
+  enter("building"); say("you", text); head("Reading your request", "Step 1 of 4");
+  later(900, () => { say("dj", SUMMARY); say("note", DEMO); head("Picking the tracks", "Step 2 of 4"); });
+  TRACKS.forEach((k, i) => later(1500 + i * 550, () => { $("list").children[i].hidden = false; }));
+  later(5000, () => head("Fetching the audio", "Step 3 of 4"));
+  later(6800, () => { t = -25; setPlay(true); });  // deck A loads, finds its cue, then the set starts
+}
+$("askform").onsubmit = e => { e.preventDefault(); build($("ask").value || $("ask").placeholder); $("ask").value = ""; };
+$("samples").onclick = e => e.target.tagName === "BUTTON" && build(e.target.textContent);
+$("new").onclick = home;
+// Not built yet in the system, so the page says so and changes nothing in the set.
+const change = text => { text = text.trim().slice(0, 500); if (text) { say("you", text); say("note", "Changing a running set needs the streaming mixer. Not built yet."); } };
+$("quick").onclick = e => e.target.tagName === "BUTTON" && change(e.target.textContent);
+$("moreform").onsubmit = e => { e.preventDefault(); change($("more").value); $("more").value = ""; };
+// Add a track: suggestions come from the library once two letters are typed, the track name first, then the artist.
+const LIB = [{"title": "basin in my home", "artist": "Gorowski"}, {"title": "GoldBlend #2", "artist": "LASVEGAS"}, {"title": "Alice In Patternland", "artist": "NOISE64"}, {"title": "1 The Model - I Am Always on Your Mind", "artist": "The Model"}, {"title": "Ignorance", "artist": "Spectral Mystics"}, {"title": "Timen Passing By", "artist": "Jason Shaw"}, {"title": "Days Go By", "artist": "The Carrier Wave"}, {"title": "Silver Saphron", "artist": "krackatoa"}, {"title": "untitled", "artist": "Luminous in Nummer"}, {"title": "8. Dwarf planet", "artist": "Droict"}, {"title": "Sustem 240", "artist": "ENDRUDARK"}, {"title": "Departures", "artist": "Cellar Dweller"}, {"title": "Open Box", "artist": "Krowne"}, {"title": "La Terre [Intro]", "artist": "Ezylohm_tek"}, {"title": "a long shot", "artist": "People Skills"}, {"title": "I Want You Alice_version", "artist": "Marlaja Virta & ono"}, {"title": "(none given)", "artist": "Martin R."}, {"title": "RELB 606 Delay 6 1 14 Bounce", "artist": "Russell E. L. Butler"}, {"title": "Amelodic Knuckle", "artist": "Anagramm"}, {"title": "MCO2", "artist": "Periodo Particular"}, {"title": "Doping Pong", "artist": "MegaHast3r"}, {"title": "Happy Jambo", "artist": "Angel Garcia"}, {"title": "Evacuation", "artist": "Plus"}, {"title": "Dreamy-Lovely Dance", "artist": "На 100 Процентов Отмудоханная Бабуля"}];
+let found = [], active = 0;
+function queue(k) {
+  const li = document.createElement("li"); li.className = "queued"; li.innerHTML = `<button disabled><span class="t">next</span><span class="n"></span><span class="x"></span></button>`;
+  li.querySelector(".n").textContent = k.title; li.querySelector(".x").textContent = `${k.artist} · queued`; $("list").append(li);
+  say("note", `Queued "${k.title}" by ${k.artist}. Placing a track in a running set is not built yet.`);
+  $("add").value = ""; suggest();
+}
+function suggest() {
+  const q = $("add").value.trim().toLowerCase(), box = $("sug");
+  const rank = k => k.title.toLowerCase().startsWith(q) ? 0 : k.title.toLowerCase().includes(q) ? 1 : k.artist.toLowerCase().includes(q) ? 2 : 9;
+  found = q.length < 2 ? [] : LIB.filter(k => rank(k) < 9).sort((x, y) => rank(x) - rank(y)).slice(0, 6); active = 0;
+  box.hidden = q.length < 2; $("add").setAttribute("aria-expanded", !box.hidden); box.innerHTML = "";
+  if (!box.hidden && !found.length) { const li = document.createElement("li"); li.className = "none"; li.textContent = "No track with that name in the library"; box.append(li); }
+  found.forEach((k, j) => { const li = document.createElement("li"), b = document.createElement("b"), sp = document.createElement("span");
+    li.setAttribute("role", "option"); li.setAttribute("aria-selected", j === active); li.dataset.j = j; b.textContent = k.title; sp.textContent = k.artist; li.append(b, sp); box.append(li); });
+}
+$("add").oninput = suggest;
+$("add").onkeydown = e => {
+  if (e.key === "Escape") { $("add").value = ""; suggest(); }
+  if (!found.length || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+  e.preventDefault(); active = (active + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length;
+  [...$("sug").children].forEach((li, j) => li.setAttribute("aria-selected", j === active));
+};
+$("add").onblur = () => setTimeout(() => { $("sug").hidden = true; }, 150);  // after a click on a suggestion has landed
+$("sug").onmousedown = e => { const li = e.target.closest("li[data-j]"); if (li) { e.preventDefault(); queue(found[+li.dataset.j]); } };
+$("addform").onsubmit = e => { e.preventDefault(); if (found.length) queue(found[active]); };
+
+show("controller"); home();
+const at = new URLSearchParams(location.search).get("t");  // ?t=600 opens straight in the playing state
+if (at !== null) { enter("playing"); [...$("list").children].forEach(li => li.hidden = false); say("you", "a techno mix for a party"); say("dj", SUMMARY); t = +at; setPlay(true); }
+requestAnimationFrame(frame);
+
+// Self-check: the lanes against the recipes, the loading steps in order, and a move that runs backwards.
+(() => {
+  const st = (d, x) => deck(d, x).state, k = TRACKS[2];
+  events.push({ t: 100, deck: 0, track: 0, kind: "rewind" });
+  const back = deck(0, 100.7).pos < deck(0, 100).pos; events.pop();
+  console.assert(Math.abs(deck(1, 607 + 12.5 / 16 * 31).low - .5) < 1e-6 && Math.abs(deck(0, 607 + .4 * 31).vol - amp(-6)) < 1e-6 && deck(1, 607 + .4 * 31).vol === 1 && st(0, 615) === "MIXING IN" && st(1, 615) === "MIXING OUT" && st(1, 100) === "WAITING"
+    && st(0, k.loadAt + 1) === "LOADED" && deck(0, k.loadAt + 1).pos === 0 && st(0, k.loadAt + 2.5) === "FINDING CUE" && st(0, k.s - 1) === "CUED"
+    && deck(0, k.s - 1).pos === k.cue && back && Math.abs(deck(0, k.loadAt + NAME).angle - (k.cue * 200 - 1200)) < 1e-6, "deck self-check failed");
+})();
+</script>
+</body>
+</html>

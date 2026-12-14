@@ -20,6 +20,8 @@ import logging
 from pathlib import Path
 
 from src.audio.audio_mixer import render_plan
+from src.audio.gimmicks import ALL as ALL_GIMMICKS
+from src.audio.set_file import build as build_set_file
 from src.data.track_fetcher import fetch_plan, fetch_track, preview_paths
 from src.models.predict_model import CURVES, REPAIR_TRIES, plan_mix, repair_candidates
 
@@ -42,6 +44,7 @@ def make_mix(
     group: str | list[str] | None = None,
     style: list[str] | None = None,
     energy: float | None = None,
+    gimmicks=None,
 ) -> dict:
     """`group` mixes in the style of a style group and `dj` in a profiled DJ's own style: the plan
     then carries a seam plan the mixer follows, and genre and BPM default to the group's."""
@@ -150,9 +153,20 @@ def make_mix(
     # A planned set takes each track's play time from its style group, so only the total is passed.
     play_minutes = minutes / n_tracks if minutes and not plan.get("seams") else None
     report = render_plan(
-        plan_path, work_dir / "tracks", out_path, play_minutes=play_minutes, total_minutes=minutes
+        plan_path,
+        work_dir / "tracks",
+        out_path,
+        play_minutes=play_minutes,
+        total_minutes=minutes,
+        gimmicks=gimmicks,
     )
     write_plan(add_times(plan, report))
+    # what a page needs to show this set: the render report whole, and the set file built from it.
+    # A plan with a track that had no audio renders short, and the set file needs every track.
+    (work_dir / "report.json").write_text(json.dumps(report, default=float))
+    if len(report.get("tracks", [])) == len(plan["tracks"]):
+        made = build_set_file(plan, report)
+        (work_dir / "set.json").write_text(json.dumps(made, separators=(",", ":")))
     return report
 
 
@@ -222,6 +236,13 @@ if __name__ == "__main__":
     p.add_argument(
         "--prompt", default=None, help='a sentence, e.g. "a techno mix for a party"; sets the rest'
     )
+    p.add_argument(
+        "--gimmicks",
+        nargs="*",
+        choices=sorted(ALL_GIMMICKS),
+        default=None,
+        help="what a DJ does inside a track; no names means all of them",
+    )
     args = p.parse_args()
     if args.prompt:  # the sentence decides genre, tempo, length, shape, DJs, style and energy
         from src.intent.request import converse
@@ -245,6 +266,7 @@ if __name__ == "__main__":
         group=args.group,
         style=args.style,
         energy=args.energy,
+        gimmicks=ALL_GIMMICKS if args.gimmicks == [] else args.gimmicks,
     )
     print(
         f"\n{rep['out']}  {rep['duration_s'] / 60:.1f} min @ {rep['target_bpm']:.0f} bpm"

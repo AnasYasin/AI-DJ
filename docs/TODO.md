@@ -94,6 +94,36 @@ A page where a request becomes a tracklist with audio. It needs tracks whose lic
 (`docs/DEMO_MUSIC.md` has the sources counted and the Free Music Archive test). Pieces not started: an API
 around the request parser, the page, hosting, a render path that streams while it renders.
 
+Status 2026-12-14: a page prototype exists (`web/prototype/`, one HTML file on one fixed set) with the
+backend pieces it will read, none of them behind an API. `docs/WEB_APP.md`. Still not started: the API,
+hosting, the render path that streams.
+
+## 9. Web app: features with no backend yet (2026-12-12)
+
+The page prototype (`web/prototype/`) can already show all seven. The system can not do any of them.
+They come before streaming the sound (Anas, 2026-12-12).
+
+Set changes:
+1. **Add a searched track to the running set.** The planner picks where the current track ends,
+   where the new one starts, and the transition.
+2. **Your requests.** Change the running set from the chat, such as "harder from here".
+
+DJ moves, with their controls on the deck:
+3. **Loop.** LOOP keys.
+4. **Effects such as echo.** BEAT FX switch, SELECT, BEAT keys, DEPTH knob.
+5. **Scratch.** The disk.
+6. **Rewind and replay.** The disk.
+7. **Bass cut as a trick, outside a transition.** LOW knob and LOW CUT light.
+
+Item 5 above (gimmicks) asks when and how much; these are the moves it needs.
+
+Status 2026-12-14 (`docs/WEB_APP.md`). Built and tested, not behind an API: 1 as `add_track` and 2 as
+`change_request` with the chat in `src/intent/live.py`; 6 as repeat and skip, 7 as bass cut, and of 4 the
+echo on a cut, all behind `--gimmicks`. Not built: 3 (a short loop), the other effects of 4, 5 (scratch).
+Item 5's question is answered in part: the DJ sets show repeats and skips (a track's position jumping
+back or ahead, by 8-bar steps, 0.19 to 0.96 repeats a play by DJ), and they cannot show a loop under
+about 30 s, a bass cut inside a track, an echo or a scratch.
+
 ## Ear test 2026-10-15: the cases items 1 and 3 must get right
 
 Seven chill sets from held audio, `data/external/ear_test/sets_2026-10-15/` (one flac and one
