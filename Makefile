@@ -104,3 +104,11 @@ ci:
 	ruff format --check --config djdata_package/pyproject.toml djdata_package/djdata/seam djdata_package/djdata/sources djdata_package/djdata/store djdata_package/djdata/pipeline.py djdata_package/tests
 	pytest tests/ -q
 	cd djdata_package && pytest tests/ -q
+
+## What GitHub runs, in a clean copy of the last commit: no dataset, no caches, nothing uncommitted.
+## Local data hid ten failures on 2026-12-17. Run this before every push.
+.PHONY: ci-clean
+ci-clean:
+	rm -rf /tmp/aidj-ci && git worktree prune
+	git worktree add -q --detach /tmp/aidj-ci HEAD
+	$(MAKE) -C /tmp/aidj-ci ci; status=$$?; git worktree remove --force /tmp/aidj-ci; exit $$status

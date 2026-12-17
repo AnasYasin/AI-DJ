@@ -84,7 +84,8 @@ A restart of the server ends every playing set, so ask first.
   render sample by sample with `data/external/ear_test/system_2026-11-18/rules_techno.flac`.
 - Efficiency work never lowers the sound quality.
 - The look of the page's controller does not change.
-- Before a push, run `make ci`.
+- **Before every push, run `make ci-clean`** and push only when it passes. It runs CI in a clean copy of the last commit,
+  without the dataset and caches that hid ten failures on 2026-12-17. A red CI on GitHub is not acceptable (Anas, 2026-12-17).
 
 ## What exists
 
