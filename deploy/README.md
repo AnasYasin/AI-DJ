@@ -17,7 +17,7 @@ listens, starts the new version, and goes back to the last good one when the hea
 1. `AWS_PROFILE=telfy deploy/aws_setup.sh <instance id>` on the laptop. It prints the address and the image repository.
 2. `AWS_PROFILE=telfy deploy/upload_data.sh` on the laptop.
 3. The app's secret, typed by its owner, never in a file of this repository. Two values, `ANTHROPIC_API_KEY` and `AIDJ_PASSWORD`,
-   in AWS Secrets Manager as `aidj/app` (us-east-1, "Other type of secret").
+   in AWS Secrets Manager as `AIDJ/app` (us-east-1, "Other type of secret").
 4. `gh secret set ANTHROPIC_API_KEY` for the AI tests in GitHub. A key of its own with a small spend limit is best.
 5. Start the server, and on it:
    `git clone https://github.com/AnasYasin/AI-DJ.git /srv/aidj/repo` and `deploy/server_setup.sh <image repository> <address>`.

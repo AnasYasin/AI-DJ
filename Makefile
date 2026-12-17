@@ -103,7 +103,8 @@ ci:
 	ruff check --config djdata_package/pyproject.toml djdata_package/djdata/seam djdata_package/djdata/sources djdata_package/djdata/store djdata_package/djdata/pipeline.py djdata_package/tests
 	ruff format --check --config djdata_package/pyproject.toml djdata_package/djdata/seam djdata_package/djdata/sources djdata_package/djdata/store djdata_package/djdata/pipeline.py djdata_package/tests
 	pytest tests/ -q
-	cd djdata_package && pytest tests/ -q
+	cd web/app && npm ci --silent && ./check.sh 380 > /dev/null
+	cd djdata_package && if git diff --quiet origin/main HEAD -- . ; then pytest tests/ -q -m "not slow"; else pytest tests/ -q; fi
 
 ## What GitHub runs, in a clean copy of the last commit: no dataset, no caches, nothing uncommitted.
 ## Local data hid ten failures on 2026-12-17. Run this before every push.

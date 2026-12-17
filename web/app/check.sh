@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 at=${1:-380}
-cp "${2:-test/set.json}" public/set.json
+mkdir -p public && cp "${2:-test/set.json}" public/set.json
 npm run build --silent
 node node_modules/vite/bin/vite.js preview --port 4173 --strictPort > /dev/null 2>&1 &
 server=$!
