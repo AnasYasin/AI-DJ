@@ -45,12 +45,15 @@ PYTHONPATH=djdata_package:. python -m djdata.cli <stage> --config $C [--workers 
 | `measure` | `measures.csv`, entry and exit per band, bass swap, loop | 14 to 16 |
 | `label`, `types` | `labels.csv` the moves in bars, `types.csv` the signature and the nearest recipe | 1 |
 | `layers`, `layer-bands` | where tracks are stacked. DJ data only, Raveform has no full mixes | 16 |
+| `voice` | `voice/<ref>.npy`, where each held track sings, a probability per second. No config. Reads `embeddings/`, no audio | 1 |
 | `export-seams` | `seams_index.csv`, all of it joined | 1 |
 | `ear-test --out <dir> --n 12` | clips for the ear with `MARKS.csv` | 1 |
 | `export-dataset --date <date>` | `data/dataset/<date>/`, all sources joined, what the models read | 1 |
 
 Needs `rubberband-cli`, `pyrubberband` and `pyarrow` on the machine. For Raveform its own alignment stands in for `locate` and
-its windows for the cut. Times are seconds into the mix in `plays.csv` and seconds into the window everywhere else.
+its windows for the cut. After the stages come the track features (`scripts/vm/run_track_features.sh`, it writes the embeddings `voice` reads), the bars and
+sections (`scripts/vm/run_track_structure.sh`), `export-dataset`, and `python -m src.data.profiles` for the style tables. There is no
+single command for all of it yet. Times are seconds into the mix in `plays.csv` and seconds into the window everywhere else.
 Every number has its control floor beside it.
 
 A tracklist row with `exact_time` 1 is searched only from 3 minutes before to 5 minutes after its time (Fred again's lists). Every

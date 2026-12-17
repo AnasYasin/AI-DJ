@@ -225,6 +225,13 @@ def cmd_export_dataset(args):
     print(json.dumps(dataset.export(args.date, Path(args.out)), indent=1))
 
 
+def cmd_voice(args):
+    from src.data.track_fetcher import HELD
+    from src.features import voice
+
+    print(json.dumps({"voice_lines_written": voice.run(list(HELD))}))
+
+
 def cmd_stage(args):
     from . import pipeline
 
@@ -345,6 +352,8 @@ def main(argv=None):
     sp.add_argument("--date", required=True)
     sp.add_argument("--out", default="data/dataset")
     sp.set_defaults(fn=cmd_export_dataset)
+    sp = sub.add_parser("voice", help="where each held track sings, from its stored embeddings")
+    sp.set_defaults(fn=cmd_voice)
     sp = sub.add_parser("ear-test")
     sp.add_argument("--config", required=True)
     sp.add_argument("--out", required=True)

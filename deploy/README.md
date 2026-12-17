@@ -24,6 +24,9 @@ listens, starts the new version, and goes back to the last good one when the hea
    Without a domain the address is `<ip with dashes>.sslip.io`, which gets a real certificate too.
 6. `gh variable set DEPLOY -b on`, then `gh workflow run CI --ref main` for the first deployment. From then on every merge deploys.
 
+The voice lines (`djdata voice`, `docs/DATA_PIPELINE.md`) are data and are made in the data pipeline. After they are on S3, run
+`deploy/server_setup.sh` again, it fetches what is new.
+
 ## By hand
 
 - Back to an older version: on the server `sudo NOW=1 deploy/update.sh <commit>`. The last 10 images are kept.

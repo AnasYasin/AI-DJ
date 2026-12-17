@@ -18,8 +18,9 @@ nobody listens, and the paid AI tests run on a merge to main only.
 **Disk.** 72 GB for the 12,211 tracks (counted on S3), about 1 GB of tables, 10 GB stretch cache, an estimated 25 GB for the
 system and images. About 108 of 120 GB, with an alarm at 80 %.
 
-**Voice lines** exist for the 2,886 tracks on the laptop. The other 9,300 are made once on the server from the stored
-embeddings (item 5).
+**Voice lines** exist for the 2,886 tracks on the laptop. The other 9,300 are made once from the stored embeddings, with the data
+package's `djdata voice`, and go to S3 (item 5). The server only copies them. Until then those tracks blend without knowing where
+they sing.
 
 **Security.** Closed on 2026-12-17: the measured style table is out of both AI prompts (a test guards it), only a user and an
 assistant can speak in a request, the model reads the last 19 chat lines, a log message has a size limit, and the `innerHTML`
@@ -100,6 +101,13 @@ version checks, the block handling with cookies. The search in `src/data/track_f
 - How long a track plays and where it starts, predicted per track from `played_from_s` and `played_to_s`. Today it comes from the
   style or the genre. The fetcher's 240 s minimum length goes with it, because 3.5 minutes is normal in drum and bass.
 - A learned vector per DJ for the pair model. Most DJs have few sets, so the genre stays the fallback.
+
+## 9. One command for the whole data pipeline (Anas, 2026-12-17)
+
+Build it when more data is added, or when vocals and the other instruments are separated (item 4), because testing it needs new
+data. Today the order is the `djdata` stages, `run_track_features.sh`, `djdata voice`, `run_track_structure.sh`, `export-dataset` and
+`src.data.profiles`, each started by hand. The idea is `refresh.sh --source djs --from tracks`, which picks the source and the step
+to start from. The stems run becomes one of its steps. Retraining the pair model stays a separate choice, it takes about 6 hours.
 
 ## Heard on 2026-10-15, for the choice of type and cue points
 
