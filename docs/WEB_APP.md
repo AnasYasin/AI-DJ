@@ -1,108 +1,86 @@
-# The web app: a page that shows the set while it plays (2026-12-14)
+# The web app (2026-12-17)
 
-One page. The listener writes a request, the system builds a set, and the page shows a DJ
-controller that follows the mix. This file holds the page prototype, the set file the page reads,
-the two ways a running set can change, and the gimmicks. The chat while a set plays is in
-`docs/REQUEST_PARSER.md`.
+A listener writes a request, the music starts while the set is still being rendered, and the page shows a DJ
+controller that follows the mix. The set can be changed while it plays. It runs on the laptop. The deployment plan
+is in `docs/TODO.md`.
 
-Nothing here has sound in the browser yet, and no API serves it. See "Open" at the end.
+```bash
+uvicorn src.api.app:app --port 8000                    # the API, and the built page
+cd web/app && npm run dev                              # the page while working on it, port 5173
+cd web/app && npm run build                            # TypeScript check and build into dist/
+web/app/check.sh 380                                   # headless check and a screenshot at second 380
+```
 
-## The page prototype (`web/prototype/`)
+## The server (`src/api/app.py`)
 
-One HTML file, no framework. `deck.src.html` is the source, `python build.py` writes `deck.html`
-(the page) and `test.html` (the page plus a test harness). It plays one fixed set, the Free Music
-Archive techno set of 2026-11-28, from data copied into the page.
+One process, no database. The routes and their rules are in the module's docstring.
 
-Three states: home (a headline, the chat box, sample requests, an idle controller), building (the
-chat moves to the right column, the tracklist fills, deck A loads and finds its cue) and playing.
-The build steps are timed by hand, since nothing is generated.
+- **Sets live in memory.** Each has an id nobody can guess, its own audio folder and its own log
+  (`logs/live/<time>_<id>.jsonl`, kept 30 days). A restart ends every set. A set nobody listened to for two hours is
+  deleted.
+- **Many listeners.** All sets share the render places. The listener who runs out of music first goes first.
+- **Settings by environment**: `AIDJ_RENDERS` (2), `AIDJ_SETS` (6 listeners), `AIDJ_ASKS_A_DAY` (500 paid requests and
+  chat lines), `AIDJ_PASSWORD` (empty means no password page). The password is never written in the repository.
+- **Errors.** The listener reads a short generic line. The reason is in the set's log.
+- It plans only from audio on its own disk, so a set never waits for a download.
 
-Decisions (Anas, 2026-12-11 and 2026-12-12):
+Load test on the laptop, December 2026: three people at once had first sound after 17, 19 and 43 s, five people after 21
+to 30 s.
 
-- Layout: tracklist left, the controller in the middle, the chat right, a play bar fixed to the
-  bottom of the window.
-- Colours: charcoal with a pink accent (#FF4D8D). The controller keeps its own colours whatever the
-  page uses: a charcoal base, white lights, orange buttons, red number readouts.
-- The controller is one base for both decks and the mixer. Each deck has a record with a round
-  display in its middle, no tonearm. No 3D tilt: it made the text unreadable.
-- The headline says what the DJ is doing right now, with a countdown to the next move above it.
-  No track name there: it is already in the tracklist and on the deck screen.
-- The controller must be correct. Every light is true to the mix. Buttons for things the system
-  does not do were replaced: where a real controller has loop and effect buttons, ours has SYNC,
-  KEY LOCK, LOW CUT A and B, and FILTER. The knobs MIC, MIX, PHONES, MASTER and DEPTH and the keys
-  LOOP, SHIFT, SELECT and BEAT are unlit decoration.
+## Live rendering (`src/audio/segments.py`)
 
-How the page is driven. Every deck is a function of the set time. It reads lanes per track
-(keyframes of the position in the file and of each control) and events (a kind, a deck, a time).
-A new DJ move is one entry in the page's move table.
+A segment is one track from where it plays alone to the end of its transition into the next. The opener alone comes
+first, so there is sound soon. Laid end to end the segments are the whole set. The next segment is rendered 400 s
+before it is needed. A change renders the running transition again under the listener, or comes after the next track
+when the transition is under 40 s away.
 
-How the page is checked. `test.html` in a headless browser walks the whole set and prints one JSON:
-the parts that never change, every headline line against the deck state (90 lines, all right),
-every light against the state it stands for (0 wrong over 1,670 moments), and the track search.
-A check on numbers alone let a fault through on 2026-12-12: a note at the end of a line switched
-off four knob moves. So a screenshot of a transition is looked at after any change to the drawing.
-
-What is not real in the prototype: every request plays the same set, adding a track only queues a
-row, a message in the chat prints "not built yet", and the section names in the headline ("In the
-drop") come from the segmenter and have not been checked by ear.
-
-## The set file (`src/audio/set_file.py`)
-
-What a page needs to show a rendered set, in one JSON. `make_mix` writes `set.json` and
-`report.json` beside `plan.json`. Per track: times, the tempo the mixer measured, the loudness gain,
-the kick shift, sections, level curves, and lanes. A lane is a list of [set second, value]:
-`pos` (second inside the track's file), `vol`, `low`, `mid`, `high`, `filt`. The values are the
-envelopes the mixer rendered with, which the render report now carries as `moves` per transition.
-`events` lists the gimmicks.
-
-Checked on the techno set, 2026-12-14. A re-render with the new report fields is the 2026-11-28
-audio sample for sample (0 of 66,439,778 differ). The page's own rules give the same curves as the
-mixer at every point of all five overlaps. The page's inputs were off in three places: its times
-were whole seconds (up to 0.9 s out), two tracks are at 127 BPM and not 126, and the planned cut
-starts two bars before the incoming track's window. No transition of that set lands on a drop.
-
-The page does not read `set.json` yet.
+The app stretches with rubberband R2, `make_mix` with R3. R2 takes 4.7 to 6.5 CPU seconds a part against 16.5 to 24.8,
+was closer to the original in tone, and Anas heard almost no difference. Comparing them again is planned after the
+deployment.
 
 ## Changing a running set (`src/models/replan.py`)
 
-`now` is the index of the last track that has started. It and everything before it stay.
+- **A picked track** goes after the playing one, or after the tracks already queued. What follows is planned again from
+  it. Nothing the listener picked is planned away.
+- **A new request** takes over after the playing track and the queue. A short bridge track goes between two that do not fit,
+  only when its weaker side is a better pair than the direct join. It plays 2.5 minutes (untuned).
+- **Faster or slower** moves the tempo 6 % after the playing track. The change is a cut with an echo
+  (`src/audio/tempo_sections.py`). A blend over a tempo change needs a ramp in the mixer, not built.
+- A picked track more than 4 % from the set's tempo plays at its own tempo and the set stays there.
 
-**A picked track** (`add_track`). Anas's rule, 2026-12-14: the picked track is mixed with the
-track that is playing, so it comes next. What follows keeps the old plan's order, and the track
-after the picked one has to be compatible with it. In code: each next track has to pass the
-planner's hard rules against the one before (tempo within 5 %, no shared artist), so the first of
-the old plan's remaining tracks that does comes next. When none does, one bridge goes between the
-picked track and the rest. A track further than 8 % from the set's tempo is refused, since the
-mixer cannot stretch it.
+20 real picks on a Solomun plan (2026-12-14): 13 kept the order, 5 moved one track forward, 2 were refused.
+The chat itself is in `docs/REQUEST_PARSER.md`.
 
-20 real picks on the Solomun plan (tech house, 122 BPM): 13 kept the order, 5 moved one track
-forward, 2 were refused (153 and 138 BPM), 0 broke a rule, 0.8 s each.
+## The set file (`src/audio/set_file.py`)
 
-**A new request** (`change_request`). Anas's rule: the plan changes after the track that is
-playing, and one short track bridges to the new tracks when needed, so a change of genre is smooth.
-In code: the planner plans the tail itself, from tracks the mixer stretches cleanly to the running
-tempo, without the tracks and artists already played. A request that names no style keeps the
-set's own. A bridge is placed when the genre changes or the direct join is a weak pair (under the
-40th percentile of real pairs), and only when the bridge's weaker side is a better pair than the
-direct join. It plays 2.5 minutes (untuned, for the ear). On the Solomun plan a switch to house got
-a bridge at 0.80 against 0.65 for the direct join, a switch to techno 0.72 against 0.68.
+One JSON with what the mixer did: per track the lanes of position, fader, EQ and filter, `events` for the gimmicks and
+`moments` for the line above the controller. The values are the envelopes the mixer rendered with, so the page cannot
+disagree with the sound. "Drop" is said only where the bass comes in by 3 dB, for 16 bars (2026-12-17). Before that it
+covered 52 % of a track.
 
-**A running set cannot change tempo.** The mixer stretches every track to one set tempo and
-refuses more than 8 %. "Faster from now on" gives tracks made faster, played at the set's tempo,
-and the replan says so. A tempo that moves inside a set needs a tempo ramp in the mixer.
+## The page (`web/app/`, React, Vite, TypeScript, Tailwind)
 
-An asked energy moves the new tracks only a little: mean energy 0.31, 0.33 and 0.34 for low, medium
-and peak on a techno plan. That is the planner's energy setting, not the replan.
+| file | what it does |
+|---|---|
+| `App.tsx` | the phases, tracklist, chat, play bar |
+| `Home.tsx`, `Door.tsx` | the start page, the password page |
+| `controller.ts` | draws the controller from the set time, every light true to the mix |
+| `set.ts` | the state at a moment, the words for each move, the disk |
+| `audio.ts`, `api.ts` | plays the segments, talks to the server |
+| `harness.ts` | the headless check (`?test`) |
 
-Not heard: no set has been rendered from a replanned plan.
+Decided by Anas:
 
-## Gimmicks (`src/audio/gimmicks.py`)
+- Tracklist left, controller in the middle, chat right, play bar at the bottom. Charcoal with pink.
+- **The look of the controller does not change.** A redesign was tried and went back.
+- Buttons only for things the system does. MIC, MIX, PHONES, MASTER, DEPTH and LOOP are unlit decoration.
+- No text about the inside of the system. "Keeping it steady" where nothing special happens.
+- After a change to the drawing, run `check.sh` and look at a screenshot of a transition. Numbers alone let a fault
+  through on 2026-12-12.
 
-What a DJ does to a track while it plays. Behind `--gimmicks` in `make_mix`, off by default, so a
-set rendered before 2026-12-14 renders the same. The mixer decides them at render time, track by
-track. The planner does not know them.
+The other home page designs are in a private Claude artifact, "AI DJ home page variations". Design 7a is built.
 
-### What the data shows (`python -m scripts.experiments.gimmick_moves`)
+## Gimmicks (`src/audio/gimmicks.py`, placed by `src/models/gimmick_plan.py`)
 
 `data/djdata/djs/out/presence.csv` holds, for 285 sets of seven DJs, where each track's audio is
 in its own file every 10 s. A track that plays straight keeps one offset. A change of offset that
@@ -131,57 +109,25 @@ plays with two or more repeats found, 34 % with one and 14 % with none. The rate
 more. They are not exact: dance music repeats itself and some moves are wrong matches. My first
 count gave Fred again 1.18 and house 1.58; that had a doubled merge.
 
-Not in the data we hold: a loop under about 30 s, a bass cut inside a track (bass was measured at
-the seams only; inside a track needs the full set audio, about 420 hours, on S3), echo, scratch.
-
-### The rules
-
-| gimmick | when | where | how many |
-|---|---|---|---|
-| repeat | the track is 8 bars or more shorter than its style's play time | back 8, 16 or 32 bars on a phrase line, the bars played again in one part, never the outro | repeats per play of the genre's DJs times the tracks |
-| skip | the track is 8 bars or more longer | ahead 8 or 16 bars, inside one part with a kick, never the last track | skips per play, the same way |
-| bass cut | a build-up that still has bass runs into a drop | the last 8 bars of a build-up of 16 or more, else 4 | 2 a set, never two tracks in a row |
-| echo | a planned cut | the outgoing track's last beat again, each time 0.55 of the last, no bass under 300 Hz | every cut |
-
-A style's play time is measured first heard to last heard, so it already holds the DJs' repeats.
-That is why length decides which track gets a repeat or a skip. Bass cut and echo are rules, not
-measurements, and both are untuned, for the ear.
-
-Two guards, both from faults found on 2026-12-14. A jump is laid over the audio that would have
-come and moved until the kicks agree (the mixer's own seam measure), and is not made when it cannot
-get within 10 ms or the landing would move more than 60 ms. And no gimmick goes where the bars
-around it are uneven by more than 4 %: on Eu Octa 7 8 14bounce the tracker put two bar lines in a
-bar over bars 148 to 165, and a skip placed there was half a beat off.
-
-How not to check a jump: comparing two pieces cut on bar lines measures the bar lines, which wander
-by up to 20 ms. Lay the pieces over each other with `seam_decision`.
-
-### Measured on the techno set
-
-`data/interim/mixes/techno_repeat/gimmicks.flac` against `plain.flac` (the same set without).
-
-| time | gimmick | measured |
+| gimmick | when | how many |
 |---|---|---|
-| 1:09 | bass cut, 4 bars, Ice | low band -16.8 dB before, -40.6 dB in the cut, -17.2 dB after |
-| 12:26 | repeat, 8 bars, Four4 | kicks 0.0 ms apart across the jump, the two pieces match at 0.95 |
-| 17:29 | skip, 8 bars, That's Why | landing moved 5.9 ms, kicks 0.1 ms apart, read on the kick band |
-| 18:53 | bass cut, 8 bars, That's Why | -16.6 dB, -38.7 dB, -16.9 dB |
-| 19:31 | echo, 5 beats, on the cut | first echo 6 dB under the incoming track, about 5 dB less a beat, low band -53 dB (measured on the render before the guards) |
+| repeat | the track is shorter than its style's play time, 8, 16 or 32 bars back on a phrase line | the genre's measured rate |
+| skip | the track is longer, 8 or 16 bars ahead inside a part with a kick | the genre's measured rate |
+| bass cut | the last bars of a build-up that still has bass, before a drop | 2 a set |
+| echo | a cut, the last beat again without bass | every cut |
+| fader cut | on the beat in a steady part, by hand or with an echo (Anas liked both) | from the plan |
 
-Eu Octa got no skip: it has no spot with even bars. With the switch off the render is the
-2026-11-28 audio sample for sample. Anas was given the times on 2026-12-14 and answered "sounds good".
-Whether that was after a listen was not asked, so it is not recorded as a verdict by ear.
+Repeat and skip are measured. The other three are rules, untuned, for the ear. Two guards came from real faults. A jump
+is moved until the kicks agree and is dropped when they stay over 10 ms apart. No gimmick goes where the bars are uneven by
+more than 4 %. To check a jump, lay the two pieces over each other with `seam_decision`. Comparing pieces cut on
+bar lines measures the bar lines, which wander by up to 20 ms.
+
+In `make_mix` they are behind `--gimmicks`, off by default.
 
 ## Open
 
-1. An API: the chat, the plan, a picked track, the set file.
-2. The page reads `set.json` and the real plan.
-3. Sound in the browser: a render that streams, so a set can start before it is rendered and change
-   while it plays.
-4. A tempo ramp in the mixer.
-5. The planner could budget and place the gimmicks, as it does transition types. Today the first
-   tracks that qualify take the budget, and nothing is known before the render. Not needed for the
-   page to be right.
-6. The page rebuilt in React, Vite, TypeScript and Tailwind, as planned on 2026-12-11.
-7. By ear: a set with a picked track, a set with a bridge, the section names in the headline.
-8. Scratch is not built: no data and little value.
+1. Anas's verdict on the channel-by-channel transitions (`docs/TRANSITION_EXPERIMENTS.md`, the last section).
+2. Beats drift about 52 ms inside some transitions, in the old and the new way alike. Not looked at.
+3. "Building up" can show with no drop after it.
+4. A wish or a picked track from before the music starts is held and sent later. Not tested with a real set.
+5. A tempo ramp in the mixer. A short loop. Scratch is not planned.

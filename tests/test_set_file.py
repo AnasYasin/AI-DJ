@@ -1,12 +1,13 @@
 """The set file: the mixer's envelopes as lanes in set time (src/audio/set_file.py)."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from src.audio.audio_mixer import LEAD, RECIPES, _lead_envelopes, _snap_bands
-from src.audio.set_file import build, filter_knob, side_lanes
+from src.audio.audio_mixer import LEAD, RECIPES, _fixed_filter, _lead_envelopes, _snap_bands
+from src.audio.set_file import build, filter_knob, said_sections, side_lanes
 
 
 def at(lane, t):
@@ -30,9 +31,20 @@ def rise_moves(n_bars=16):
 
 
 def test_filter_knob_ends_and_sign():
-    assert filter_knob("highpass", 20) == 0 and filter_knob("highpass", 2000) == pytest.approx(1)
+    assert filter_knob("highpass", 25) == 0 and filter_knob("highpass", 2000) == pytest.approx(1)
     assert filter_knob("lowpass", 20000) == 0 and filter_knob("lowpass", 200) == pytest.approx(-1)
-    assert filter_knob("highpass", 200) == pytest.approx(0.5)
+    assert filter_knob("highpass", 20) == 0  # under the mixer's limit is still off
+
+
+def test_the_high_pass_knob_rests_exactly_where_the_mixer_does_not_filter():
+    """Asked of the mixer itself, so the knob cannot agree with a wrong lane."""
+    noise = np.random.default_rng(0).standard_normal(4096)
+    ends = [hz for r in RECIPES.values() for s in (r.get("A_sweep"), r.get("B_sweep"))
+            if s and s["kind"] == "highpass" for _, hz in s["hz"]]  # fmt: skip
+    assert 25 in ends  # the rise ends its high-pass here
+    for hz in [*ends, 24, 26, 30]:
+        untouched = np.array_equal(_fixed_filter(noise, hz, "highpass"), noise)
+        assert (filter_knob("highpass", hz) == 0) == untouched, hz
 
 
 def test_side_lanes_follow_the_mixer_envelopes():
@@ -128,3 +140,41 @@ def test_build_places_tracks_and_positions():
 
     with pytest.raises(ValueError):
         build(plan, {**report, "transitions": []})
+
+
+def test_the_real_techno_set_says_its_moments_and_rests_its_filter():
+    """The render of 2026-12-14 with every gimmick (`tests/set_file_techno.json`: its plan and report)."""
+    real = json.loads((Path(__file__).parent / "set_file_techno.json").read_text())
+    made = build(real["plan"], real["report"], curves_root="/nonexistent")
+    assert made["version"] == 2
+    line = made["moments"]
+    times = [m["t"] for m in line]
+    assert times[0] == 0 and times[-1] == made["duration_s"] and line[-1]["kind"] == "end"
+    assert all(b - a >= 1.2 for a, b in zip(times, times[1:-1]))  # nothing flickers
+    # the first transition, a wave: deck B comes in under, the bass swaps, then the handover
+    first = [(m["kind"], m["deck"]) for m in line if 349 <= m["t"] < 410]
+    assert first == [("track_in", "B"), ("filter_out", "A"), ("bass_swap", "B"),
+                     ("handover", "B"), ("filter_open", "B")]  # fmt: skip
+    # the tension blend takes the bass out and brings the other one in later
+    last = [m["kind"] for m in line if 1369 <= m["t"] < 1445]
+    assert [k for k in last if "bass" in k] == ["bass_out", "no_bass", "bass_in"]
+    # every gimmick is a moment at its own time, on its own deck
+    for e in made["events"]:
+        assert {"t": e["t"], "kind": e["kind"], "deck": e["deck"]} in line
+    # Four4 came in on a rise, whose high-pass ends at 25 Hz: off, so its knob rests until it leaves
+    filt = made["tracks"][2]["lanes"]["filt"]
+    assert all(at(filt, t) == 0 for t in (638.3, 700, 836))
+
+
+def test_a_drop_is_said_only_where_the_bass_comes_in_and_for_sixteen_bars():
+    sections = [[0.0, "drop"], [40.0, "breakdown"], [60.0, "drop"], [120.0, "buildup"], [140.0, "drop"]]  # fmt: skip
+    bass = [90] * 40 + [10] * 20 + [90] * 140  # it comes back at 60 s and stays
+    assert said_sections(sections, bass, 2.0) == [
+        [0.0, "groove"],  # a track that opens loud has no drop there
+        [40.0, "breakdown"],
+        [60.0, "drop"],
+        [92.0, "groove"],
+        [120.0, "buildup"],
+        [140.0, "groove"],  # the bass was there all along
+    ]
+    assert [140.0, "drop"] in said_sections(sections, [], 2.0), "no curve to judge by"

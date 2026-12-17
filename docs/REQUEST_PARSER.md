@@ -1,8 +1,8 @@
-# The request parser: a sentence to a set (2026-12-08)
+# The request parser and the chat (2026-12-17)
 
 A user types "a techno mix for a party". The system answers with one question or with what it is
 building, and then has the arguments of `make_mix`. Code: `src/intent/request.py`. Tests and the golden
-set: `tests/test_intent.py`, `tests/intent_golden.json`. No API endpoint and no web page exist yet.
+set: `tests/test_intent.py`, `tests/intent_golden.json`. The web app calls it (`docs/WEB_APP.md`).
 
 ```bash
 python -m src.intent.request                                # a chat in the terminal, prints the make_mix arguments
@@ -27,7 +27,7 @@ is split in two.
 | field | choices | what `resolve` does with it |
 |---|---|---|
 | `genre` | the 7 genres of the group table | selects the groups |
-| `djs` | names of the 95 profiled DJs | `dj=`, that DJ's style and tracks; genre, style and tempo are then the DJ's |
+| `djs` | names of the 95 profiled DJs, also by first or last name ("Amelie") | `dj=`, that DJ's style and tracks; genre, style and tempo are then the DJ's |
 | `energy` | low, medium, high, peak | `energy=` 0.15, 0.5, 0.8, 1.0, a place in the style's own energy band |
 | `shape` | level, build, rise_and_fall, wave, chill | `curve=` (level is none, rise_and_fall is the planner's `peak`) |
 | `transitions` | smooth, mixed, punchy | `style=` blend, auto, cut, where the genre has that group |
@@ -116,25 +116,25 @@ cut out of the parser's own prompt, so the two cannot drift apart. The transitio
 model in plain words ("a blend that takes the bass out for a few bars"), never as our names
 ("tension"): the first replies said "I'll mix it in with a tension".
 
-A running set keeps its tempo (`docs/WEB_APP.md`), so the model is told to promise no new tempo. For
-"faster" it says the next tracks are quicker ones.
+"Faster" and "slower" come back as `tempo_step` (+1 or -1) and move the set's tempo 6 % after the playing track. The model is
+told to name no number.
 
-Golden set, `tests/live_golden.json`: 46 cases on one small plan, 22 for tuning and 24 held out
-(changes, questions about the set, remarks, unclear wishes, one conversation, two attempts to break
-the rules). Sonnet 5.5, one run on 2026-12-14: 22 of 22 and 24 of 24. `pytest tests/test_live.py -m api`
-runs the held-out part with a floor of 23 of 24. Six tests of the code limits run in CI with a
-stand-in for the model.
+It knows one thing about its maker. Asked who made the app, it says Anas did and links the GitHub repository. Nothing
+else about Anas is in the prompt (2026-12-17).
 
-Not done: no API serves it, the page prints "not built yet" for a message, and nothing has been
-replanned from a real chat and heard.
+Golden set, `tests/live_golden.json` (version 4, 58 cases, 32 for tuning and 26 held out). Sonnet 5.5, 2026-12-17: 31 of 32 and 26
+of 26. The miss is "20 more minutes". "Shorter" missed in the run before. `pytest tests/test_live.py -m api` runs the held-out part. The
+tests of the code limits run in CI with a stand-in for the model.
+
+The prompts hold no measured number since 2026-12-17 (Anas: the style table must not be exposed). They name the genres and the
+DJs, and `resolve` has the numbers. Without the table the golden sets were as good or better, one run:
+requests 27 of 27 and 32 of 32 held out, chat 31 of 32 and 26 of 26.
 
 ## Open
 
-1. The API endpoint and the page. `next_turn` and `resolve` are the two calls it needs.
-2. A named track in the request ("start with X"), the surprise knob and club or radio from Step 9 of
+1. A named track in the request ("start with X"), the surprise knob and club or radio from Step 9 of
    `docs/PLAN.md` are not in the schema.
-3. `tempo` cuts the genre's range in halves and drops the transitions word, with a note to the user.
+2. `tempo` cuts the genre's range in halves and drops the transitions word, with a note to the user.
    Thirds, or a word per group, if the ear wants a finer step.
-4. No set rendered from a sentence has been heard. A first one was started on 2026-12-08 and stopped
-   (Anas: test the LLM layer, not the mixer).
-5. Cases written by other people, and several runs per model, before the score is trusted further.
+3. "Hard" should give peak energy.
+4. Cases written by other people, and several runs per model, before the score is trusted further.

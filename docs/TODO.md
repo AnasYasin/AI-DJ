@@ -1,162 +1,109 @@
-# TODO (2026-10-15)
+# TODO (2026-12-17)
 
-What is agreed to build, in order. How each one is built gets decided when it is started, not here.
-Numbers next to an item say what was measured when it was written down and how.
+What is agreed to build. How each one is built gets decided when it is started.
 
-## 1. What to play, how long, from where
+## 1. Deployment (now)
 
-The measured sources hold `played_from_s` and `played_to_s` per play. Start as a measurement: hold
-length relative to the record, where the cue-in lands, per genre and per DJ. Then a predicted play
-window per record replaces the genre constant in the mixer and the fetcher's 240 s duration floor.
+The pipeline is built (2026-12-17), how it works and the steps to switch it on are in `deploy/README.md`. Agreed with Anas: GitHub
+reaches the server through AWS Systems Manager and no SSH, images are in a private ECR, an update waits up to 30 minutes until
+nobody listens, and the paid AI tests run on a merge to main only.
 
-## 2. Club / festival / live versus radio setting
+**Left, in order**
 
-A flag on the mix request. Background listening gets the radio data in the pool, the planner and the
-mixer settings; a party set gets the club and festival data. Measured 2026-10-15 over 3,937 real
-mixes, split by a title rule (show name or number means radio; "@", venue, festival, club means live):
-radio 713, live 1,270, both 351, unknown 1,603. The unknown ones are mostly the djs source, whose
-mix title is just the DJ's name; its YouTube title would settle them. Key clashes, same-key share,
-energy level and BPM climb are the same on both sides. Hold length per record is shorter on live
-sets within every house and techno genre (house 2.70 min live against 4.40 radio, techno 3.47
-against 4.41, trance 2.97 against 3.77, tech house 3.95 against 4.38; drum and bass the other way,
-3.20 against 2.92). Table and the rule: `data/external/ear_test/sets_2026-10-15/mix_type_by_genre.txt`.
-Pieces: a `mix_type` column on plays and seams at export, a pool filter like `--dj`, play length per
-genre per setting, transition type per setting once item 3 exists, the pair model only if radio and
-live pairs rank differently.
+1. Anas merges the pull request.
+2. The one-time steps in `deploy/README.md`: AWS roles and address, data to S3, the secret, the server.
+3. Voice lines for the whole library, below.
+4. First deployment, then a load test with 5, 10 and 15 listeners, then protect main.
 
-## 3. Transition type from data
+**Disk.** 72 GB for the 12,211 tracks (counted on S3), about 1 GB of tables, 10 GB stretch cache, an estimated 25 GB for the
+system and images. About 108 of 120 GB, with an alarm at 80 %.
 
-Same shape as the pairing work: a yardstick on the measured seams, the rule table as the reference
-row, a small model beside it, then compared with the mixer's rules. First look at what the seams and
-layers tables record per seam before promising what it can learn.
+**Voice lines** exist for the 2,886 tracks on the laptop. The other 9,300 are made once on the server from the stored
+embeddings (item 5).
 
-Measured 2026-10-15, all numbers in `docs/TRANSITION_EXPERIMENTS.md`. From the two records' features the
-transition type is not predictable on unseen DJs (0.41, the majority), the mixer's rules match the
-DJ's real choice on 0.25 of seams, and the DJ's own most common type gives 0.51. The state of both
-records at the cue points adds nothing in techno and a signal across DJs in house that does not hold
-inside Claptone. Agreed shape: per-DJ and per-genre tables of type shares and recipe distributions
-(never medians), types drawn for the whole set and placed on seams that can carry them, the mixer's
-rules as the veto, the mixer's own rendering. Consecutive seams do not depend on each other (2026-11-13).
-Built between 2026-11-18 and 2026-11-25: style groups of DJs per genre, the plan for a set, track
-picking by style, the type per seam into the mixer, a tension recipe, all behind a flag beside the legacy
-mixer, run by `make_mix --dj`, `--style` or `--group`. What Anas heard, what it changed and the open list
-(his gaps, version pairs, vocals per bar, the bass-swap position, beat matching with no kick, a frozen
-test, time alone between transitions) are in `docs/TRANSITION_EXPERIMENTS.md`, "The design that follows".
-The request from a sentence was built on 2026-12-08 (`docs/REQUEST_PARSER.md`).
-Tension is 20 % of measured seams and loop 63, so item 5's first question has an answer in the data.
+**Security.** Closed on 2026-12-17: the measured style table is out of both AI prompts (a test guards it), only a user and an
+assistant can speak in a request, the model reads the last 19 chat lines, a log message has a size limit, and the `innerHTML`
+writes of the page hold only numbers. In place before: the AI has no tools and fills closed fields, code decides what is planned,
+500 characters per message, a daily limit on paid calls, a password page, at most 6 listeners.
 
-## 4. DJ profiling
+Open: a monthly spend limit in the Anthropic console (Anas), and a longer password before a public link.
 
-The per-DJ version of items 1, 3 and the pairing model, so it comes after they exist as measurable
-things. Likely shape: a learned DJ vector into the pair model, per-DJ distributions for length and
-transition type, genre as the fallback for a DJ with few sets. Most DJs have a handful of sets, so
-profiles will be thin.
+**After it runs.** Sentry for errors and uptime, CloudWatch for memory and disk, Dependabot weekly, a GitHub release per version
+tag. The render time of each part and the tokens of each paid call go into the set's log. MLflow tracing is left out, the installed 2.13 has none for Anthropic and an upgrade touches the `pyarrow<16` pin.
 
-## 5. Gimmicks (loops for tension, bass, how much and when)
+**Open with Anas.** A domain for HTTPS. Testers first with the password and the full library, and only freely licensed music for
+the public link (`docs/DEMO_MUSIC.md`)?
 
-Starts with a question, not a build: can loops and tension builds be detected in the DJ mixes held?
-If the data cannot show when DJs do it, nothing can be learned from it.
+## 2. How the sets sound
 
-## 6. The planner's fetch uses the data pipeline's fetch
+1. Anas's verdict on the channel-by-channel transitions. `REAL_MOVES = False` in `src/audio/channels.py` goes back.
+2. Beats drift about 52 ms in some transitions, in the old and the new way.
+3. Real DJs use a filter on 26 to 32 % of long transitions. Today one is used only when the copied transition had one.
+4. The open list in `docs/TRANSITION_EXPERIMENTS.md`, "The design that follows".
+5. A chill set starts too low on energy. Its curve opens at the pool's 15th to 20th energy percentile, real sets at the 38th to
+   53rd (median over 3,709 sets). Heard 2026-10-15.
+6. R2 against R3 stretching, after the deployment (Anas).
 
-Anas, 2026-10-15: the fetch the data pipeline ran for its tracks is the more robust one, so the
-planner and mixer use its logic when they fetch full audio. Today `src/data/track_fetcher.py`
-searches YouTube once by one query, ranks on title overlap, then gates on duration, bad title words
-and the fingerprint. `djdata_package/djdata/fetch/track.py` builds on the same gates and adds:
-several search queries per record (`names.search_queries`), SoundCloud searched next to YouTube,
-name matching that checks the artist is present and the remix or version agrees
-(`names.same_record`, `artist_present`), the closest title among the top three results first, and
-the block gate with cookies and the player client (`fetch/yt.py`) that got the VM through YouTube's
-datacenter block. The held and link paths in the planner's fetcher stay. The search branch of
-`fetch_track` calls `download_by_name` with the pipeline's config, and the fetcher's own search,
-rank and download code goes.
+## 3. A club or radio setting
 
-## 7. A critic that judges rendered transitions
+A flag on the request. Measured 2026-10-15 over 3,937 mixes: tracks play shorter live than on radio in house and techno genres
+(house 2.70 against 4.40 minutes), keys, energy and tempo are the same. The table is in `docs/TRANSITION_EXPERIMENTS.md`. The
+setting is unknown on 1,603 mixes, mostly the DJ data, whose YouTube titles would settle it. The rule on titles: a show name or a
+number means radio, "@", a venue, a festival or "club" means live.
 
-Anas, 2026-11-23: this will be built, so the design has to leave room for it. For each join the mixer
-renders a few short versions (another type, another part of either track), a critic scores them, and
-the best one the set's budget of types allows is kept. The critic is a model trained to tell real DJ
-transitions from the mixer's own. The 6,731 measured seams with their windows on S3 are the real side,
-and renders of the same pairs are the other side. It judges the sound, where every check today judges
-numbers.
+## 4. Stems for the whole library (Anas runs it on a VM)
 
-What it needs from the rest, so nothing built before it blocks it:
+Demucs htdemucs, `src/features/stems.py`. It lets a set play the vocals of one track over the music of another, or hold a
+new vocal back until the old one is gone. The mixer has no stem move yet.
 
-- The mixer can render one join alone as a short clip, given the two tracks, a type, an overlap and the
-  two cue bars. Today a join is only rendered inside a whole set.
-- The plan keeps more than one candidate per join until the critic has chosen.
-- The budget of types is a limit on the whole set, so a join can change its type when another join
-  takes that type over.
+- Decided 2026-12-15: keep only the vocals file. The music is the track minus its vocals, and bass stays with the EQ.
+- Measured on the laptop, 5 tracks: half a track's length to split, 1.9 GB of memory, about 3 MB per minute of vocals. 1,226
+  hours of audio, about 220 GB as a first estimate. GPU speed is not measured, time 20 tracks first.
+- To build before the run: keep vocals only, a GPU switch, `--workers`.
+- His ear passed the stems of two tracks. The other 25,459 tracks are previews and cannot be split.
 
-## 8. A public demo
+## 5. Where a long overlap is possible
 
-A page where a request becomes a tracklist with audio. It needs tracks whose licence allows remixing
-(`docs/DEMO_MUSIC.md` has the sources counted and the Free Music Archive test). Pieces not started: an API
-around the request parser, the page, hosting, a render path that streams while it renders.
+A voice line says per second whether a track sings (`src/features/voice.py`, from the stored embeddings, no audio read). The
+mixer is told how long two tracks can overlap before both sing, and still decides (Anas, 2026-12-15).
 
-Status 2026-12-14: a page prototype exists (`web/prototype/`, one HTML file on one fixed set) with the
-backend pieces it will read, none of them behind an API. `docs/WEB_APP.md`. Still not started: the API,
-hosting, the render path that streams.
+- Against the Demucs vocals, 35 tracks: AUC house 0.94, tech house 0.87 to 0.91, techno 0.72 to 0.75, trance 0.70 to 0.77,
+  melodic house 0.73 to 0.80, drum and bass 0.39 to 0.56. A head trained on our own stems gave 0.77 over all, no better than 0.80
+  to 0.82.
+- Both tracks are busy in the mids for 58 % of a real overlap against 67 % at random places (3,037 transitions).
+- Only the tempo gap changes how long DJs overlap. Under 1 % gap 34 % are 32 bars or longer, over 8 % gap 11 %.
+- To do: the lines for the whole library, then check `VOICE_OK` on real overlaps.
 
-## 9. Web app: features with no backend yet (2026-12-12)
+## 6. A critic that judges rendered transitions (Anas, 2026-11-23)
 
-The page prototype (`web/prototype/`) can already show all seven. The system can not do any of them.
-They come before streaming the sound (Anas, 2026-12-12).
+For each join the mixer renders a few short versions, a model trained to tell real DJ transitions from ours scores them, and
+the best one the set's budget allows is kept. The real side is the 6,731 measured transitions, the other side renders of
+the same pairs. It needs the mixer to render one join alone, the plan to keep more than one candidate per join, and the
+budget of types to be a limit on the whole set.
 
-Set changes:
-1. **Add a searched track to the running set.** The planner picks where the current track ends,
-   where the new one starts, and the transition.
-2. **Your requests.** Change the running set from the chat, such as "harder from here".
+## 7. The planner's downloads use the data pipeline's code (Anas, 2026-10-15)
 
-DJ moves, with their controls on the deck:
-3. **Loop.** LOOP keys.
-4. **Effects such as echo.** BEAT FX switch, SELECT, BEAT keys, DEPTH knob.
-5. **Scratch.** The disk.
-6. **Rewind and replay.** The disk.
-7. **Bass cut as a trick, outside a transition.** LOW knob and LOW CUT light.
+`djdata_package/djdata/fetch/track.py` is the stronger one: several search queries, SoundCloud beside YouTube, artist and
+version checks, the block handling with cookies. The search in `src/data/track_fetcher.py` would call it and lose its own.
 
-Item 5 above (gimmicks) asks when and how much; these are the moves it needs.
+## 8. Small fixes
 
-Status 2026-12-14 (`docs/WEB_APP.md`). Built and tested, not behind an API: 1 as `add_track` and 2 as
-`change_request` with the chat in `src/intent/live.py`; 6 as repeat and skip, 7 as bass cut, and of 4 the
-echo on a cut, all behind `--gimmicks`. Not built: 3 (a short loop), the other effects of 4, 5 (scratch).
-Item 5's question is answered in part: the DJ sets show repeats and skips (a track's position jumping
-back or ahead, by 8-bar steps, 0.19 to 0.96 repeats a play by DJ), and they cannot show a loop under
-about 30 s, a bass cut inside a track, an echo or a scratch.
+- The mixer spells the genre "drum and base", the dataset "drum and bass", so its play length, phrase length and halved
+  overlaps never apply (`src/audio/audio_mixer.py`, still so on 2026-12-17). The half tempo reading of that genre comes with it.
+- 31 pairs of one track under two spellings among the held tracks. The one-artist rule cannot see them. Merge at export.
+- 706 held tracks have a radio show or a time stamp in their title. Clean at export.
+- The chat does not understand "20 more minutes" and "shorter" (golden set, 2026-12-17). "Hard" should mean peak energy.
+- DJ data left out so far, lists in `data/djdata/djs/lists/`: 248 mixes without start times (`untimed_mixes_deferred.csv`, Fred's 8
+  first, 106 are Sultan + Shepard's) and 317 mixes over the cap (`dj_profiling_mixes_skipped.csv`).
+- 1,111 Raveform transitions have the mix part and one of the two tracks. The other track can be searched by name. Nobody has tried
+  it, so the hit rate is unknown.
+- How long a track plays and where it starts, predicted per track from `played_from_s` and `played_to_s`. Today it comes from the
+  style or the genre. The fetcher's 240 s minimum length goes with it, because 3.5 minutes is normal in drum and bass.
+- A learned vector per DJ for the pair model. Most DJs have few sets, so the genre stays the fallback.
 
-## Ear test 2026-10-15: the cases items 1 and 3 must get right
+## Heard on 2026-10-15, for the choice of type and cue points
 
-Seven chill sets from held audio, `data/external/ear_test/sets_2026-10-15/` (one flac and one
-plan.json with entry times per genre, the mixer's log in `driver.out`). Anas on melodic house:
-track selection fine, the cue-in points and the transition types need work, and every set starts
-too low on energy.
-
-- **6:33 to 7:04, Human Oscillator → Ravel, heard as wrong.** The rules chose `fade` because the
-  energy drops over the join (0.265 → 0.209), and a fade filters the outgoing record's mids and
-  highs away. Same key (C#m → C#m), same BPM, the loudest record of the set (−8.8 LUFS) played for
-  only 80 bars. Anas: land on the drop, slam into a drop, or a long melt. A melt needs |Δe| < 0.05
-  under the rules, so it was not allowed.
-- **9:34 to 10:05, Ravel → Memories, heard as a track change.** A 16-bar blend (the chill gate
-  demoted the measured `rise`), cued into Memories at bar 48, past 1.5 min of its intro, with the
-  overlap gain ride stepping −8.5 dB in and the seam decided by the consensus band with a 242 ms
-  shift and 62 ms of drift.
-- **13:40 to 14:11, Memories → Paper Walls, heard as perfect.** Also a 16-bar `fade`, −4.2 dB in,
-  kick-decided seam with no shift. So the type is not wrong on its own; the record, the cue points
-  and the level ride decide it.
-- **Starting energy too low.** The chill curve starts at 0.15 of the pool's 15th to 85th percentile
-  range, so the opener sits at about the pool's 15th to 20th energy percentile. Real sets open at the
-  pool's 38th to 53rd percentile by genre (median over 3,709 sets; lower quartile 13 to 28), with the
-  set's median at the 50th to 56th and its loudest record at the 89th to 95th. A mellow set in the
-  data is a set that opens near the pool's middle and peaks lower, not one that stays in the bottom
-  fifth.
-
-## Data fixes found by the ear-test plans (2026-10-15)
-
-- **Duplicate records under two artist spellings.** "Go Around" is held as Bongi Dude and Bongi Dube,
-  identical audio (cosine 1.0). 31 such pairs among the 12,153 held records (same title, same BPM,
-  embedding cosine over 0.97). The artist veto cannot see them. Dedupe at export.
-- **Radio-show prefixes in titles.** 706 held records read like "Listener's Choice: Lustral –
-  Everytime" or "[11:36] Billie Ray Martin", raveform house and trance mostly; one artist field is
-  mis-split. Audio is right, metadata is dirty. A title cleaner at export.
-- **The mixer spells the genre "drum and base"**, the dataset says "drum and bass", so the dnb play
-  length, phrase bars and halved overlaps never apply. One line in `src/audio/audio_mixer.py`.
+Melodic house, `data/external/ear_test/sets_2026-10-15/`. 6:33 a fade with a falling energy, heard as wrong, Anas would land on
+the drop or melt long. 9:34 a 16-bar blend cued at bar 48, heard as a track change. 13:40 also a 16-bar fade, heard as perfect.
+So the type alone is not wrong, the track, the cue points and the level decide it. Details in
+`docs/TRANSITION_EXPERIMENTS.md`.

@@ -28,6 +28,7 @@ essentia               # KeyExtractor — installed via conda/pip
 essentia-tensorflow    # TensorflowPredictEffnetDiscogs (discogs-effnet 1280-dim)
 deeprhythm             # DeepRhythm CNN BPM estimator (replaces RhythmExtractor2013)
 beat_this              # Beat This! joint beat/downbeat tracker (audio_segmenter); checkpoint downloads on first use
+demucs==4.0.1          # stem separation, 4 stems per track (src/features/stems.py); checkpoint downloads on first use
 
 # ── audio preview fetching ─────────────────────────────────────────────────────
 yt-dlp>=2026.8.19      # preview fallback + full-track fetch. Keep current: YouTube
@@ -52,8 +53,8 @@ matplotlib==3.8.4
 seaborn==0.13.2
 
 # ── API (Project 2 — uncomment when starting Phase 9) ─────────────────────────
-# fastapi==0.111.0
-# uvicorn[standard]==0.29.0
+fastapi==0.139.0       # the web app's API (src/api/app.py)
+uvicorn==0.50.2
 # langchain==0.2.1
 # langchain-chroma==0.1.1
 # langchain-community==0.2.1

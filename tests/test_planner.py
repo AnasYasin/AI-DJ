@@ -183,3 +183,51 @@ def test_repair_candidates_fit_both_neighbours():
         for nb in (prev, nxt):
             assert abs(np.log(c["bpm"] / nb["bpm"])) <= MAX_BPM_LOG_RATIO + 0.01
         assert "cam_dist" in c and "cam_dist" in c["next_link"]  # key is reported, never vetoed
+
+
+@pytest.mark.skipif(
+    not (Path("data/dataset").exists() and Path("models/pair_model.pt").exists()),
+    reason="needs the dataset and the saved pair model",
+)
+def test_a_named_djs_signature_tracks_stay_out_when_the_caller_leaves_them_out():
+    """A Solomun set on 2026-12-17 held four tracks whose audio was not on the machine."""
+    from src.models.predict_model import plan_mix
+
+    ids = lambda out: {t["track_id"] for t in plan_mix(None, None, 6, None, audio="full", dj=["solomun"], exclude_ids=out)["tracks"]}  # fmt: skip  # noqa: E731
+    first = ids(set())
+    assert not ids(first) & first
+
+
+@pytest.mark.skipif(not Path("data/dataset").exists(), reason="needs the dataset")
+def test_a_style_with_too_little_data_does_not_stop_the_set():
+    """Every plain trance request failed on `trance blend`, 30 seams in all (2026-12-17)."""
+    from src.models.set_plan import pick_styles, set_plan
+
+    _, styles = pick_styles("trance", None, ["auto"])
+    assert "trance blend" in {s["group"] for s in styles}
+    seams = set_plan(styles, 7)
+    assert len(seams) == 6 and "trance blend" not in {s["group"] for s in seams}
+    with pytest.raises(ValueError, match="no style"):
+        set_plan([s for s in styles if s["group"] == "trance blend"], 7)
+
+
+def test_an_asked_energy_has_a_ceiling_and_a_peak_set_has_none(monkeypatch):
+    from src.models import predict_model
+
+    # seen 2026-12-16: with a floor alone "calmer" left the upbeat tracks in, and nothing changed
+    assert predict_model.energy_ceiling([0.48, 0.64], 0.5) == 0.64
+    assert predict_model.energy_ceiling([0.64, 0.80], 1.0) is None
+    monkeypatch.setattr(predict_model, "ENERGY_CEILING", False)  # the switch back
+    assert predict_model.energy_ceiling([0.48, 0.64], 0.5) is None
+
+
+def test_the_energy_levels_take_tracks_from_parts_of_the_genre_that_do_not_overlap(monkeypatch):
+    from src.intent.request import ENERGY
+    from src.models import predict_model
+
+    styles = [0.41, 0.72]  # where a house style's own sets sit
+    low, medium, high, peak = (predict_model.asked_band(styles, ENERGY[k]) for k in ENERGY)
+    assert low[1] < medium[0] and medium[1] < high[0] and high[0] < peak[0] and peak[1] == 1.0
+    monkeypatch.setattr(predict_model, "WIDE_ENERGY", False)  # the switch back: the styles' band
+    old = predict_model.asked_band(styles, 0.5)
+    assert old == pytest.approx([0.4875, 0.6425])

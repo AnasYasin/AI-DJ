@@ -1,6 +1,6 @@
 """
 What a DJ does to a track while it plays: repeat a part, skip a part, cut the bass before a drop,
-echo a track out on a cut. Used only by a planned render that asks for them (`gimmicks=` in
+echo a track out on a cut, cut the fader on the beat. Used only by a planned render that asks for them (`gimmicks=` in
 `render_mix`, `--gimmicks` in `make_mix`). A render without them is untouched.
 
 Repeat and skip are measured (`scripts/experiments/gimmick_moves.py`). In 3,153 plays of seven DJs (`data/djdata/djs/out/presence.csv`,
@@ -54,7 +54,25 @@ BASS_CUT_NEEDS_DB = (
 BASS_OUT_S, BASS_IN_S = 0.03, 0.005  # the low EQ goes out fast and is back whole on the drop
 ECHO_GAIN = 0.55  # each echo against the one before
 ECHO_HIGHPASS_HZ = 300.0  # the echo carries no bass, so the track that came in keeps the low end
-ALL = frozenset({"repeat", "skip", "bass_cut", "echo"})
+# The fader cut (Anas, 2026-12-16): where one track has run steady for a while, the fader drops on
+# three beats of the last bar of a phrase and the fourth beat is back at full volume. A hard cut to
+# silence sounded like a technical fault to him. He picked these two (2026-12-17): moved by hand, so
+# it slides and never reaches silence, and cut hard with an echo in the gaps. () switches it off.
+FADER_STYLES = ("hand", "echo")  # in turn over the set
+FADER_STEADY_BARS = 16  # the track has been in the same part with a kick this long before the cut
+FADER_APART_BARS = 16  # from anything else done to the same track
+FADER_CUT_BEATS = 3  # of the bar's four; the last one plays whole
+# style: (share of the beat heard before the fader moves, s down, s up, level it goes down to)
+FADER_MOVES = {"hand": (0.3, 0.12, 0.05, 0.12), "echo": (0.5, 0.01, 0.005, 0.0)}
+# The fader is open again this long before the beat. On H&E the kick measure read 23 ms early where
+# the hits sit 45 ms early: without it the start of the next beat was shaved off (2026-12-17).
+FADER_EARLY_S = 0.02
+FADER_ECHO = (
+    0.6,
+    4,
+    0.8,
+)  # each echo against the one before, how many, their level. Half a beat apart
+ALL = frozenset({"repeat", "skip", "bass_cut", "echo", "fader_cut"})
 
 
 def budget(genre: str | None, n_tracks: int) -> dict[str, int]:
@@ -317,6 +335,75 @@ def with_bass_cut(track: dict, first_bar: int, bars: int, sr: int, split) -> dic
         "bass_db": round(have, 1),  # the build-up's bass against the drop's, before the cut
     }
     return track | {"audio": out, "bass_cut": cut}
+
+
+def plan_fader_cut(
+    sections: list,
+    n_bars: int,
+    cue_in: int,
+    cue_out: int,
+    phrase: int,
+    offset: int,
+    in_overlap: int,
+    beat_sections,
+    bar_times=None,
+    busy=(),
+) -> int | None:
+    """The bar a fader cut goes on, or None: the last bar of a phrase, where the track has been in
+    one part with a kick for `FADER_STEADY_BARS` and stays in it for a phrase more, while it plays
+    alone, `FADER_APART_BARS` from every (first bar, last bar) in `busy`. Of the bars that qualify,
+    the one nearest the middle of that stretch."""
+    label = _labels(sections, n_bars)
+    alone, found = (cue_in + in_overlap, cue_out), []
+    for line in range(offset % phrase, n_bars, phrase):  # the phrase line the cut leads into
+        first, last = line - FADER_STEADY_BARS, line + phrase
+        if first < alone[0] or last > alone[1] or last > n_bars:
+            continue
+        if any(a - FADER_APART_BARS < line < b + FADER_APART_BARS for a, b in busy):
+            continue
+        part = set(label[first:last])
+        if (
+            len(part) == 1
+            and part <= set(beat_sections)
+            and even_grid(bar_times, line - 3, line + 2)
+        ):
+            found.append(line - 1)
+    return min(found, key=lambda b: abs(b - sum(alone) / 2)) if found else None
+
+
+def fader_keys(start_s: float, end_s: float, style: str) -> list[list[float]]:
+    """[second, level] of the fader over the bar from `start_s` to `end_s`: down inside each of the
+    first `FADER_CUT_BEATS` beats and back up `FADER_EARLY_S` before the next one."""
+    beat, (wait, down, up, floor) = (end_s - start_s) / 4, FADER_MOVES[style]
+    keys = []
+    for k in range(FADER_CUT_BEATS):
+        a, b = start_s + (k + wait) * beat, start_s + (k + 1) * beat - FADER_EARLY_S
+        keys += [[a, 1.0], [a + down, floor], [b - up, floor], [b, 1.0]]
+    return keys
+
+
+def with_fader_cut(track: dict, bar: int, sr: int, style: str, late_s: float, highpass) -> dict:
+    """The prepared track with a fader cut on `bar`. `late_s` is how far the kicks there sit after
+    the bar lines, and the fader follows the kicks. `highpass(audio)` takes the bass out of the echo."""
+    b = np.asarray(track["bars"], dtype=np.float64)
+    t0, t1 = float(b[bar]) + late_s, float(b[bar + 1]) + late_s
+    s, e = int(t0 * sr), int(t1 * sr)
+    floor = FADER_MOVES[style][3]
+    gain = np.interp(np.arange(s, e) / sr, *zip(*fader_keys(t0, t1, style)))
+    # a hand starts and stops softly: the straight line between two levels becomes half a cosine
+    gain = floor + (1 - floor) * (0.5 - 0.5 * np.cos(np.pi * (gain - floor) / (1 - floor)))
+    out = track["audio"].copy()
+    shape = gain if out.ndim == 1 else gain[:, None]
+    out[s:e] = out[s:e] * shape
+    if style == "echo":
+        fall, times, level = FADER_ECHO
+        send, gap = np.asarray(highpass(out[s:e])), (e - s) // 8
+        for n in range(1, times + 1):
+            a = s + n * gap
+            part = send[: max(len(out) - a, 0)]
+            out[a : a + len(part)] += (level * fall**n * part).astype(out.dtype)
+    cut = {"at_bar": int(bar), "at_s": round(t0, 3), "end_s": round(t1, 3), "style": style, "late_ms": round(late_s * 1000, 1)}  # fmt: skip
+    return track | {"audio": out, "fader_cut": cut}
 
 
 def add_echo(overlap: np.ndarray, tail: np.ndarray, cut: int, beat: int, highpass) -> tuple:

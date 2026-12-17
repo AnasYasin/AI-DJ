@@ -1,0 +1,24 @@
+# The web app: the page and the API that plans and renders the sets. One image, one process.
+#   docker build -f Dockerfile.api -t aidj .
+# No music, data or key is inside. They are mounted by deploy/compose.yml.
+
+FROM node:22-slim AS page
+WORKDIR /page
+COPY web/app/package.json web/app/package-lock.json ./
+RUN npm ci
+COPY web/app ./
+RUN npm run build
+
+FROM python:3.10-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 rubberband-cli \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements-api.txt .
+RUN pip install --no-cache-dir -r requirements-api.txt
+COPY models/essentia models/essentia
+COPY src src
+COPY --from=page /page/dist web/app/dist
+# HOME holds the two small models that are downloaded on first use. It is mounted, so once is enough.
+ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 HOME=/cache NUMBA_CACHE_DIR=/tmp/numba
+# Only Caddy reaches this port, so its word on http or https is believed (the password cookie needs it).
+CMD ["uvicorn", "src.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

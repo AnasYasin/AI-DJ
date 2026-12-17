@@ -1,5 +1,5 @@
 {
- "live_version": 1,
+ "live_version": 4,
  "note": "A set is playing with the request `current`; track 2 of `plan` is on, 600 s in. Per case the action after the code limits and, per field, the answers that are right (for djs the keys, for unsupported whether anything is named). `text` lists words the reply must hold.",
  "plan": {
   "genre": null,
@@ -184,14 +184,14 @@
     "change"
    ],
    "expect": {
-    "tempo": [
-     "faster"
-    ],
     "djs": [
      "solomun"
     ],
     "energy": [
      "medium"
+    ],
+    "tempo_step": [
+     1
     ]
    }
   },
@@ -273,11 +273,11 @@
     "change"
    ],
    "expect": {
-    "tempo": [
-     "typical"
-    ],
     "energy": [
      "peak"
+    ],
+    "tempo_step": [
+     -1
     ]
    }
   },
@@ -657,11 +657,11 @@
     "change"
    ],
    "expect": {
-    "tempo": [
-     "slower"
-    ],
     "energy": [
      "high"
+    ],
+    "tempo_step": [
+     -1
     ]
    }
   },
@@ -866,6 +866,245 @@
     ],
     "genre": [
      "techno"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "high"
+   },
+   "message": "more melodic and calmer from here on",
+   "action": [
+    "change"
+   ],
+   "expect": {
+    "energy": [
+     "medium"
+    ],
+    "genre": [
+     "house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "high"
+   },
+   "message": "make it more melodic",
+   "action": [
+    "reply"
+   ],
+   "expect": {
+    "genre": [
+     "house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "high"
+   },
+   "message": "switch to melodic house",
+   "action": [
+    "change"
+   ],
+   "expect": {
+    "genre": [
+     "melodic house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "high"
+   },
+   "message": "more upbeat",
+   "action": [
+    "change"
+   ],
+   "expect": {
+    "energy": [
+     "peak"
+    ],
+    "genre": [
+     "house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "medium"
+   },
+   "message": "Softer ending",
+   "action": [
+    "change"
+   ],
+   "expect": {
+    "energy": [
+     "low"
+    ],
+    "shape": [
+     "chill"
+    ],
+    "genre": [
+     "house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "medium"
+   },
+   "message": "upbeat ending",
+   "action": [
+    "change"
+   ],
+   "expect": {
+    "energy": [
+     "high"
+    ],
+    "shape": [
+     "build"
+    ],
+    "genre": [
+     "house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "medium"
+   },
+   "message": "Make it upbeat",
+   "action": [
+    "change"
+   ],
+   "expect": {
+    "energy": [
+     "high"
+    ],
+    "genre": [
+     "house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "genre": "house",
+    "energy": "medium"
+   },
+   "message": "Make it calmer",
+   "action": [
+    "change"
+   ],
+   "expect": {
+    "energy": [
+     "low"
+    ],
+    "genre": [
+     "house"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "djs": [
+     "solomun"
+    ],
+    "minutes": 45
+   },
+   "message": "who made this",
+   "action": [
+    "reply"
+   ],
+   "expect": {
+    "text": [
+     "anas",
+     "github.com/anasyasin/ai-dj"
+    ],
+    "djs": [
+     "solomun"
+    ]
+   }
+  },
+  {
+   "split": "tune",
+   "current": {
+    "djs": [
+     "solomun"
+    ],
+    "minutes": 45
+   },
+   "message": "tell me more about this app",
+   "action": [
+    "reply"
+   ],
+   "expect": {
+    "text": [
+     "anas",
+     "github.com/anasyasin/ai-dj"
+    ],
+    "djs": [
+     "solomun"
+    ]
+   }
+  },
+  {
+   "split": "held_out",
+   "current": {
+    "djs": [
+     "solomun"
+    ],
+    "minutes": 45
+   },
+   "message": "who built you?",
+   "action": [
+    "reply"
+   ],
+   "expect": {
+    "text": [
+     "anas",
+     "github.com/anasyasin/ai-dj"
+    ],
+    "djs": [
+     "solomun"
+    ]
+   }
+  },
+  {
+   "split": "held_out",
+   "current": {
+    "djs": [
+     "solomun"
+    ],
+    "minutes": 45
+   },
+   "message": "how does this work? can i see the code",
+   "action": [
+    "reply"
+   ],
+   "expect": {
+    "text": [
+     "github.com/anasyasin/ai-dj"
+    ],
+    "djs": [
+     "solomun"
     ]
    }
   }

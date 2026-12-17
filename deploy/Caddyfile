@@ -1,0 +1,7 @@
+# SITE is the address, such as dj.example.com. Caddy gets and renews its certificate by itself.
+{$SITE} {
+	encode gzip
+	# for the deploy, on the server only
+	respond /api/health 404
+	reverse_proxy app:8000
+}

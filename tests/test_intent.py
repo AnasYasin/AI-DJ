@@ -73,6 +73,16 @@ def test_an_empty_request_still_builds_and_says_what_it_assumed():
     assert len(notes) == 3 and notes[0] == "cannot do: rap"
 
 
+def test_the_prompts_hold_no_measured_number(dj_names):
+    """A model can be talked into printing its prompt: the style table stays out (2026-12-17)."""
+    from src.intent.live import live_prompt
+    from src.intent.request import system_prompt
+
+    for prompt in (system_prompt(), live_prompt(MixRequest(), "")):
+        assert "solomun" in prompt and "techno" in prompt
+        assert "BPM" not in prompt and "overlap" not in prompt and "% of" not in prompt
+
+
 def conversation(case: dict) -> list[dict]:
     """A case is one prompt or a list of messages, the user's and the assistant's in turn."""
     texts = case.get("messages") or [case["prompt"]]
@@ -110,7 +120,7 @@ def run(model: str, split: str) -> dict[str, list[str]]:
 
 
 @pytest.mark.api
-def test_the_held_out_golden_set():
+def test_the_held_out_golden_set(dj_names):
     assert GOLDEN["schema_version"] == SCHEMA_VERSION, "the schema changed: review the golden set"
     result = run(MODEL, "held_out")
     failed = {p: w for p, w in result.items() if w}
@@ -126,3 +136,15 @@ if __name__ == "__main__":
             for prompt, wrong in result.items():
                 if wrong:
                     print(f"  {prompt!r}: {', '.join(wrong)}")
+
+
+def test_a_first_name_finds_its_dj_only_when_one_dj_has_it():
+    """The home page's "techno in Amelie's style" built a set with no DJ (2026-12-17)."""
+    djs = {"amelielens", "adambeyer", "adambeyerb2bidaengberg", "paulvandyk", "pauloakenfold"}
+    named = {
+        n: resolve(MixRequest(genre="techno", djs=[n]), GROUPS, djs)[0]["dj"]
+        for n in ("Amelie", "Beyer", "Adam", "Paul", "Amelie Lens", "Amelie Smith", "Ida")
+    }
+    assert named["Amelie"] == ["amelielens"] and named["Amelie Lens"] == ["Amelie Lens"]
+    assert named["Beyer"] == named["Adam"] == ["adambeyer"]
+    assert named["Paul"] is named["Amelie Smith"] is named["Ida"] is None

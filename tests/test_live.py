@@ -15,7 +15,16 @@ from pathlib import Path
 import pytest
 
 from src.data.dataset import dj_key
-from src.intent.live import LIVE_VERSION, LiveTurn, describe_set, live_prompt, live_turn, respond
+from src.intent.live import (
+    LIVE_VERSION,
+    NO_CHAT,
+    SAME_SET,
+    LiveTurn,
+    describe_set,
+    live_prompt,
+    live_turn,
+    respond,
+)
 from src.intent.request import MODEL, MixRequest
 
 GOLDEN = json.loads((Path(__file__).parent / "live_golden.json").read_text())
@@ -116,7 +125,7 @@ def test_respond_replans_only_on_a_change():
     harder = PLAYING.model_copy(update={"energy": "peak", "minutes": 40})
     resolver = lambda r: ({"energy": 1.0, "minutes": 40, "n_tracks": 10}, [])  # noqa: E731
 
-    def replan(plan, now, asked, n_tail):
+    def replan(plan, now, asked, n_tail, **how):
         calls.append((now, asked["energy"], n_tail))
         return {"tracks": ["new"]}
 
@@ -133,12 +142,71 @@ def test_respond_replans_only_on_a_change():
         out["plan"] == {"tracks": ["new"]} and out["request"] == harder and calls == [(1, 1.0, 8)]
     )
 
+    # "softer ending": only the last third is planned again, two tracks at least, never a started one
+    n = len(plan["tracks"])
+    soft = harder.model_copy(update={"shape": "chill"})
+    ending = lambda *a: LiveTurn(action="change", text="Soft.", request=soft, scope="ending")  # noqa: E731
+    out = respond(plan, PLAYING, say(), 0, turn=ending, replan=replan, resolver=resolver)
+    assert (
+        out["after"] == calls[-1][0] == max(0, n - 1 - max(2, n // 3)) and out["scope"] == "ending"
+    )
+    # as many tracks as the ending had, also when the model wrote another length beside it
+    out = respond(plan, PLAYING, say(), 0, 600, turn=ending, replan=replan, resolver=resolver)
+    assert calls[-1][2] is None
+    out = respond(plan, PLAYING, say(), n - 1, turn=ending, replan=replan, resolver=resolver)
+    assert out["after"] == n - 1
+
+    # only "longer": every track stays, the extra ones are planned after the last track
+    longer = PLAYING.model_copy(update={"minutes": 40})
+    more = lambda *a: LiveTurn(action="change", text="Longer.", request=longer)  # noqa: E731
+    sized = lambda r: ({"energy": 1.0, "minutes": r.minutes or 30, "n_tracks": 10}, [])  # noqa: E731
+    out = respond(plan, PLAYING, say(), 0, turn=more, replan=replan, resolver=sized)
+    # 10 minutes more at 4 minutes a track: 2 tracks (rounded), whatever the set holds
+    assert out["after"] == n - 1 and calls[-1] == (n - 1, 1.0, 2)
+
+    # only "shorter": tracks come off the end, nothing is planned again
+    shorter = PLAYING.model_copy(update={"minutes": 20})
+    less = lambda *a: LiveTurn(action="change", text="Shorter.", request=shorter)  # noqa: E731
+    cut = lambda plan, k, now: plan | {"tracks": plan["tracks"][:-k]}  # noqa: E731
+    before = len(calls)
+    fives = lambda r: ({"energy": 1.0, "minutes": r.minutes or 30, "n_tracks": 4}, [])  # noqa: E731
+    out = respond(plan, PLAYING, say(), 0, turn=less, replan=replan, resolver=fives, drop=cut)
+    # 10 minutes less at 5 minutes a track: 2 tracks off the end
+    assert len(out["plan"]["tracks"]) == n - 2 and len(calls) == before
+
+    # the planner comes back with the same tracks: a reply that says so, and no change
+    again = lambda plan, *a: plan | {"changes": ["replanned"]}  # noqa: E731
+    out = respond(plan, PLAYING, say(), 1, turn=change, replan=again, resolver=resolver)
+    assert out["action"] == "reply" and out["plan"] is None and out["text"] == SAME_SET
+
     def cannot(*a):
         raise ValueError("not enough tracks")
 
     out = respond(plan, PLAYING, say(), 1, turn=change, replan=cannot, resolver=resolver)
     assert out["action"] == "reply" and out["plan"] is None and out["request"] == PLAYING
     assert "not enough tracks" in out["text"]
+
+
+def test_faster_is_a_change_though_the_request_stays_the_same():
+    step = LiveTurn(
+        action="change", text="Faster after this track.", request=PLAYING, tempo_step=1
+    )
+    turn = live_turn(say("faster"), PLAYING, FACTS, client=Client(step))
+    assert turn.action == "change" and turn.tempo_step == 1
+    talk = step.model_copy(update={"action": "reply"})  # a reply never carries a step
+    assert live_turn(say("nice"), PLAYING, FACTS, client=Client(talk)).tempo_step == 0
+    seen = []
+
+    def replan(plan, now, asked, n_tail, **how):
+        seen.append(asked["tempo_step"])
+        return {"tracks": ["faster"]}
+
+    resolver = lambda r: ({"energy": 0.5, "minutes": 30, "n_tracks": 8}, [])  # noqa: E731
+    out = respond(
+        GOLDEN["plan"] | {"genre": "techno"}, PLAYING, say("faster"), 1,
+        turn=lambda *a: step, replan=replan, resolver=resolver,
+    )  # fmt: skip
+    assert seen == [1] and out["plan"] == {"tracks": ["faster"]}
 
 
 def misses(case: dict, model: str) -> list[str]:
@@ -156,7 +224,7 @@ def misses(case: dict, model: str) -> list[str]:
             lost = [w for w in right if w not in turn.text.lower()]
             wrong += [f"text lacks {lost}: {turn.text!r}"] if lost else []
             continue
-        got = getattr(turn.request, field)
+        got = getattr(turn if field == "tempo_step" else turn.request, field)
         if field == "djs":
             ok = sorted(map(dj_key, got)) == sorted(right)
         elif field == "unsupported":
@@ -176,7 +244,7 @@ def run(model: str, split: str) -> dict[str, list[str]]:
 
 
 @pytest.mark.api
-def test_the_held_out_live_set():
+def test_the_held_out_live_set(dj_names):
     assert GOLDEN["live_version"] == LIVE_VERSION, "the live chat changed: review the golden set"
     result = run(MODEL, "held_out")
     failed = {p: w for p, w in result.items() if w}
@@ -191,3 +259,17 @@ if __name__ == "__main__":
         for prompt, wrong in result.items():
             if wrong:
                 print(f"  {prompt}: {', '.join(wrong)}")
+
+
+def test_a_failed_model_call_is_a_plain_reply_and_the_set_goes_on():
+    import anthropic
+    import httpx
+
+    class Down:
+        messages = property(lambda self: self)
+
+        def parse(self, **_):
+            raise anthropic.APIConnectionError(request=httpx.Request("POST", "http://x"))
+
+    turn = live_turn(say("harder"), PLAYING, FACTS, client=Down())
+    assert turn.action == "reply" and turn.text == NO_CHAT and turn.request == PLAYING

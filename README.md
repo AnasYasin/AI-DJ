@@ -41,6 +41,8 @@ real DJ mixes → measured tracks and transitions → pair model → set plan
   kept only when its fingerprint matches the track's own preview.
 - **Mixer.** Plays a phrase-aligned section of each track, picks a transition type, aligns the beats
   at every transition and renders in stereo at −14 LUFS.
+- **Web app.** Plays the set while it is rendered and shows a DJ controller that follows the mix. A chat
+  and a track search change the set while it plays.
 
 ## Quick start
 
@@ -67,12 +69,18 @@ From a sentence. It asks up to two questions, says what it is building, then bui
 python -m scripts.make_mix --prompt "a techno mix for a party" --out mix.flac
 ```
 
+The web app: write a request, listen while the set is rendered, and change it from the chat.
+
+```bash
+cd web/app && npm install && npm run build && cd ../..
+uvicorn src.api.app:app --port 8000        # then open http://localhost:8000
+```
+
 Each stage also runs alone: `src.models.predict_model`, `src.data.track_fetcher`,
 `src.audio.audio_mixer`.
 
 ## Not built yet
 
-- An API and a web page for the prompt
 - A critic that judges a rendered transition
 - A club or radio setting
 - A named DJ's stops and restarts between tracks, and cue points learned per track
@@ -84,4 +92,4 @@ transition experiments with their numbers, the request parser, and the plan.
 
 ## Stack
 
-PyTorch, discogs-effnet, librosa, essentia, rubberband, ffmpeg, Airflow, S3.
+PyTorch, discogs-effnet, librosa, essentia, rubberband, ffmpeg, FastAPI, React, Claude, Airflow, S3.

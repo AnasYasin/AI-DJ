@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from src.audio.audio_mixer import SR as MIX_SR
-from src.audio.audio_mixer import _bands, _fixed_filter
+from src.audio.audio_mixer import _bands, _fixed_filter, _kicks_late
 from src.audio.gimmicks import (
     ECHO_GAIN,
     JOIN_FADE_S,
@@ -12,9 +12,11 @@ from src.audio.gimmicks import (
     budget,
     even_grid,
     plan_bass_cut,
+    plan_fader_cut,
     plan_repeat,
     plan_skip,
     with_bass_cut,
+    with_fader_cut,
     with_jump,
 )
 from src.audio.set_file import build
@@ -323,3 +325,83 @@ def test_the_set_file_carries_every_gimmick():
         {"t": 108.0, "deck": "A", "track": 1, "kind": "echo", "beats": 6},
         {"t": 140.0, "deck": "B", "track": 2, "kind": "repeat", "bars": 8},
     ]
+
+
+STEADY = sections(("intro", 0, 8), ("drop", 8, 72), ("breakdown", 72, 88), ("drop", 88, 100))
+
+
+def fader_at(cue_in=0, cue_out=96, in_overlap=0, sec=STEADY, bar_times=None, busy=()):
+    return plan_fader_cut(sec, 100, cue_in, cue_out, 8, 0, in_overlap, {"drop", "groove"}, bar_times, busy)  # fmt: skip
+
+
+def test_the_fader_cut_sits_on_the_last_bar_of_a_phrase_in_a_steady_part():
+    # the drop runs from bar 8 to 72: 16 bars of it before the cut and a phrase after leave the
+    # phrase lines 24 to 64, and the one nearest the middle of the play (bar 48) is taken
+    assert fader_at() == 47
+    assert fader_at(in_overlap=40) == 63  # still coming in until bar 40: 16 steady bars after that
+    assert fader_at(cue_out=30) is None  # no phrase of the same part left after the cut
+    assert fader_at(sec=sections(("breakdown", 0, 100))) is None  # no kick to cut
+    assert fader_at(sec=sections(("drop", 0, 20), ("groove", 20, 100)), cue_out=40) is None
+    assert fader_at(busy=[(40, 48)]) == 63  # 16 bars clear of a bass cut on the same track
+    uneven = np.arange(101) * BAR
+    uneven[46:] += 0.3  # the tracker lost the bar line just before the cut
+    assert fader_at(bar_times=uneven) != 47
+
+
+def faded(style, late=0.0):
+    track = click_track() | {"audio": np.ones((int(40 * BAR * SR), 2), dtype=np.float32)}
+    made = with_fader_cut(track, 20, SR, style, late, lambda x: x)
+    assert np.all(track["audio"] == 1)  # the track it was made from is untouched
+    a = made["audio"]
+    assert np.all(a[: int((20 * BAR + late) * SR)] == 1)  # and so is everything before the cut
+    level = lambda beats: float(a[int((20 * BAR + late + beats * BAR / 4) * SR) + 1, 0])  # noqa: E731
+    return made, level
+
+
+def test_the_fader_moved_by_hand_dips_three_times_and_never_reaches_silence():
+    made, level = faded("hand")
+    for k in range(3):
+        assert level(k + 0.1) == 1 and abs(level(k + 0.7) - 0.12) < 1e-3
+    # whole again on every beat, and for a hit that comes 18 ms before it
+    assert all(level(b - early) == 1 for b in (1, 2, 3, 3.5, 4) for early in (0, 0.036))
+    assert made["audio"].min() > 0.11
+
+
+def test_the_hard_cut_has_an_echo_in_its_gaps_that_dies_out():
+    _, level = faded("echo")
+    assert 0.1 < level(0.75) < 1 and 0.1 < level(2.75) < 1  # not silent where the fader is down
+    assert level(7) == 1  # the last echo is gone within two beats of the bar
+
+
+def test_the_fader_follows_the_kicks_not_the_bar_line():
+    made, level = faded("hand", late=0.03)
+    assert level(1) == 1 and abs(level(0.7) - 0.12) < 1e-3  # timed from 30 ms after the bar line
+    assert made["fader_cut"]["at_s"] == 20 * BAR + 0.03
+
+
+def test_no_fader_cut_where_the_kicks_are_off_the_grid():
+    n = int(40 * BAR * MIX_SR)
+    t = np.arange(int(0.08 * MIX_SR)) / MIX_SR
+    kick = np.sin(2 * np.pi * 60 * t) * np.exp(-t * 40)
+    for late, ok in ((0.02, True), (0.18, False)):  # 180 ms: Midnight Stroll, 2026-12-16
+        y = np.zeros(n + MIX_SR)
+        for k in range(160):
+            s = int((k * BAR / 4 + late) * MIX_SR)
+            y[s : s + len(kick)] += kick
+        got = _kicks_late(
+            {"audio": np.stack([y, y], 1), "bars": np.arange(41) * BAR}, 20, 240 / BAR
+        )
+        assert (got is not None and abs(got - late) < 0.003) if ok else got is None
+
+
+def test_the_set_file_moves_the_fader_where_the_audio_does():
+    plan = {"genre": "techno", "tracks": [{"track_id": "t0", "artist": "a", "title": "T", "key": "Am"}]}  # fmt: skip
+    track = {"name": "t", "rate": 1.0, "gain_db": 0.0, "cue_in_bar": 4, "cue_in_s": 8.0, "downbeat_confidence": 0.9,
+             "sections": [], "fader_cut": {"at_bar": 24, "at_s": 48.0, "end_s": 50.0, "style": "echo"}}  # fmt: skip
+    made = build(plan, {"duration_s": 300.0, "target_bpm": 120.0, "tracks": [track], "transitions": []}, curves_root="/nonexistent")  # fmt: skip
+    vol = made["tracks"][0]["lanes"]["vol"]
+    level = lambda t: float(np.interp(t, *zip(*vol)))  # noqa: E731
+    # second 48 of the file is second 40 of the set; a beat is half a second
+    assert [level(40 + k * 0.5 + 0.1) for k in range(4)] == [1, 1, 1, 1]
+    assert [level(40 + k * 0.5 + 0.4) for k in range(4)] == [0, 0, 0, 1]
+    assert made["events"] == [{"t": 40.0, "deck": "A", "track": 1, "kind": "fader_cut", "bars": 1}]

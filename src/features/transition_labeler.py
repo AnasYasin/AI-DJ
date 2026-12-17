@@ -48,7 +48,7 @@ TRACKLIST_PATH = Path("data/interim/tracklist.csv")
 MIX_METADATA_PATH = Path("data/processed/mix_metadata.csv")
 
 # ── Classification thresholds ─────────────────────────────────────────────────
-# All constants are tunable — rationale in CLAUDE.md and module docstring.
+# All constants are tunable — rationale in docs/SYSTEM_OVERVIEW.md and module docstring.
 
 # BPM ratio = bpm_b / bpm_a
 BPM_RATIO_TIGHT = 0.03  # |1 - ratio| < this → tight  (~3-4 BPM at 120)

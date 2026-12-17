@@ -1,0 +1,11 @@
+# Nothing goes in unless it is named here, so a key or the music cannot end up in an image.
+*
+!requirements-api.txt
+!src
+!models/essentia
+!web/app
+web/app/node_modules
+web/app/dist
+web/app/shots
+web/app/public/set.json
+**/__pycache__

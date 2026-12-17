@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* "Heat": charcoal with a pink accent (Anas, 2026-12-11). The controller keeps its own light
+   colours whatever the page uses: white lights, orange buttons, red number readouts. */
+:root {
+  color-scheme: dark;
+  --ground: #121113; --surface: #1c1a1e; --raised: #262329; --line: #302c33; --well: #0a090b;
+  --text: #f4f1f3; --muted: #b0a8b2; --accent: #ff4d8d;
+  --warn: #ff6b5e; --pad: #ff8a1f; --metal: #cfd6d0; --deck: #f2f5f2; --led: #ff3b30;
+}
+@theme inline {
+  --color-ground: var(--ground); --color-surface: var(--surface); --color-raised: var(--raised);
+  --color-line: var(--line); --color-ink: var(--text); --color-muted: var(--muted); --color-accent: var(--accent); --color-warn: var(--warn);
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-head: "Bebas Neue", "Arial Narrow", "Inter", sans-serif;
+}
+body { background: var(--ground); color: var(--text); font-family: var(--font-sans); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field:focus { border-color: var(--accent); outline: none; }
+
+@layer components {
+  .btn { @apply min-h-6.5 cursor-pointer rounded-full bg-accent/14 px-2.5 text-xs text-[#ffc2d8] hover:bg-accent/30; }
+  .field { @apply h-11 w-full rounded-full border border-white/20 bg-[#0e0c10] px-4.5 text-sm text-ink outline-none placeholder:text-muted; }
+  .column { @apply flex flex-col min-[1101px]:min-h-0; }
+  .column h2 { @apply font-head text-[34px] leading-none tracking-[.01em] uppercase; }
+  .arrive { animation: arrive 0.5s ease-out; }
+  .thin { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+}
+/* the tracks come in one after the other, and each new line of the chat */
+aside ol > li { animation: from-left 0.5s cubic-bezier(.2,.8,.2,1) backwards; }
+aside ol > li.loading { animation: loading 0.8s ease-in-out infinite alternate; }
+@keyframes loading { to { opacity: 0.25; } }
+aside [aria-live] > p { animation: fade-in 0.35s ease-out backwards; }
+@keyframes from-left { from { opacity: 0; translate: -40px; } }
+@keyframes fade-in { from { opacity: 0; } }
+/* when the page opens the heading rises from behind the controller, which lies over it */
+#stage { position: relative; z-index: 1; }
+.rise { animation: rise 0.7s cubic-bezier(.2,.8,.2,1); }
+@keyframes rise { from { translate: 0 150px; } }
+aside ol > li:not(.arrive) { animation-delay: calc(60ms * min(sibling-index() - 1, 8)); }
+@media (prefers-reduced-motion: reduce) { aside ol > li, aside [aria-live] > p, .rise { animation: none; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
+
+/* the home page's record. --hole is where its hole sits, --label the label's radius in em */
+.record { --hole: 50%; --label: 24.25px; min-height: max(100dvh, 38em); font-size: clamp(13px, 1.86dvh, 24px); grid-template-rows: minmax(0, var(--hole)) 1fr; }
+.hub { top: var(--hole); left: 50%; translate: -50% -50%; }
+/* the light and the scratch go round with the record; it rests behind the password, where the blur
+   would be drawn again for every frame */
+.turns { animation: turn 20s linear infinite; }
+[inert] .turns { animation-play-state: paused; }
+@keyframes turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .turns { animation: none; } }
+.label-ring { r: var(--label); }
+.label-edge { r: calc(var(--label) + .9px); }
+.grooves { background: repeating-radial-gradient(circle, #0a0a0b 0 2.5px, #1b1b1e 3.5px 4.5px, #0a0a0b 5.5px); }
+.sheen { background: conic-gradient(transparent 4%, #ffffff12 10%, transparent 17%, transparent 54%, #ffffff12 60%, transparent 67%); }
+@media (width < 40rem) { .record { --hole: 42%; --label: 25px; font-size: 16px; min-height: max(100dvh, 40em); } }
+/* a phone or a low window: the six prompts in three rows of two */
+@media (width < 40rem) or (height < 48.5rem) {
+  .samples { max-width: 355px; }
+  .samples > :is(:nth-child(4), :nth-child(6)) { order: 1; }
+}
+
+/* the controller: text drawn inside the SVG */
+#stage svg { display: block; width: 100%; height: auto; }
+#stage svg text { font-family: var(--font-mono); fill: var(--muted); }
+/* number readouts in a thin display face, glowing red like an LED */
+#stage [id$="bpm"], #stage [id$="num"], #stage [id$="jogt"], #stage [id$="pct"], #stage [id$="left"] {
+  font-family: "Oxanium", var(--font-mono); font-weight: 300; fill: var(--led) !important; filter: drop-shadow(0 0 2.5px var(--led));
+}
+.screen div { font-family: var(--font-sans); color: var(--text); }
+.screen .state { font: 11px var(--font-mono); letter-spacing: 0.12em; }
+.screen .title { margin: 1px 0; overflow: hidden; font-size: 21px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.screen .meta { overflow: hidden; font: 12px var(--font-mono); color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+
+/* a step that is still running: one, two, three dots, again */
+.dots { position: relative; }
+.dots::after { position: absolute; left: 100%; bottom: 0; content: "."; animation: dots 1.5s steps(1) infinite; }
+@keyframes dots { 33% { content: ".."; } 66% { content: "..."; } }
