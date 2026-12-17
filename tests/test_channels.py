@@ -50,7 +50,9 @@ def test_the_incoming_track_is_whole_at_the_end_wherever_the_dj_moved(pos, n_bar
     assert all(s is None or s[-1][1] == 1 for s in into.values())
 
 
-@pytest.mark.skipif(not Path("data/dataset").exists(), reason="needs the dataset")
+@pytest.mark.skipif(
+    not any(Path("data/dataset").glob("20*/seams.parquet")), reason="needs the dataset, not in git"
+)
 def test_a_plan_gives_every_join_but_a_cut_its_own_real_transition():
     from src.models.set_plan import pick_styles, set_plan
 

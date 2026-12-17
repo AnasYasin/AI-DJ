@@ -259,3 +259,12 @@ def test_the_log_takes_no_big_message(page):
     one = start(page).json()["id"]
     url = f"/api/sets/{one}/log"
     assert page.post(url, json={"event": "e", "data": {"a": "x" * 3000}}).status_code == 422
+
+
+def test_the_server_stretches_fast_and_importing_it_changes_nothing(monkeypatch):
+    """Importing the app once made every render of the process use the fast engine (2026-12-17)."""
+    for name in app.FAST_STRETCH:
+        monkeypatch.setattr(app.audio_mixer, name, getattr(app.audio_mixer, name))
+    assert "-3" in app.audio_mixer.STRETCH_ENGINE_ARGS
+    app.fast_stretch()
+    assert "-2" in app.audio_mixer.STRETCH_ENGINE_ARGS and app.audio_mixer.STRETCH_HEADROOM == 0.25

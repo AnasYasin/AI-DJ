@@ -198,7 +198,9 @@ def test_a_named_djs_signature_tracks_stay_out_when_the_caller_leaves_them_out()
     assert not ids(first) & first
 
 
-@pytest.mark.skipif(not Path("data/dataset").exists(), reason="needs the dataset")
+@pytest.mark.skipif(
+    not any(Path("data/dataset").glob("20*/seams.parquet")), reason="needs the dataset, not in git"
+)
 def test_a_style_with_too_little_data_does_not_stop_the_set():
     """Every plain trance request failed on `trance blend`, 30 seams in all (2026-12-17)."""
     from src.models.set_plan import pick_styles, set_plan

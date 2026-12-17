@@ -74,8 +74,7 @@ log = logging.getLogger(__name__)
 # (R3 up to 5.6). Anas heard almost no difference. Whole tracks: stretching only the bars that play
 # saved nothing (76 against 77 CPU s for two parts), and R2 gives other audio when the end moves, so
 # a playing track made longer would jump. The stretch cache is keyed on the engine.
-audio_mixer.STRETCH_ENGINE_ARGS = {"-2": "", "--no-threads": ""}
-audio_mixer.STRETCH_HEADROOM = 0.25
+FAST_STRETCH = {"STRETCH_ENGINE_ARGS": {"-2": "", "--no-threads": ""}, "STRETCH_HEADROOM": 0.25}
 STRETCH_FAR = 0.07  # a track this far from the opener's tempo: the set takes the median tempo
 
 ROOT = Path("data/interim/live")
@@ -682,6 +681,13 @@ def tidy() -> None:
 
 
 @app.on_event("startup")
+def fast_stretch() -> None:
+    """When the server starts and not on import, or the mixer is changed for whoever imports this."""
+    for name, value in FAST_STRETCH.items():
+        setattr(audio_mixer, name, value)
+
+
+@app.on_event("startup")
 def keep_tidy() -> None:
     def every_minute() -> None:
         while True:
@@ -889,9 +895,10 @@ def page_log(set_id: str, seen: Seen) -> dict:
 @app.get("/api/tracks")
 def tracks(q: str = "") -> list[dict]:
     """Up to 8 tracks for what was typed: titles that start with it, that hold it, then artists."""
-    q, lib = q.strip().casefold(), library()
+    q = q.strip().casefold()
     if len(q) < 2:
         return []
+    lib = library()
     lib = lib[lib["path"].notna()]
     title, artist = lib["title"].str.casefold(), lib["artist"].str.casefold()
     rank = np.select(

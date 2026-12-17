@@ -974,7 +974,7 @@ def test_stretch_uses_the_r3_engine(monkeypatch):
 
     monkeypatch.setattr(pyrubberband, "time_stretch", fake)
     monkeypatch.setattr(audio_mixer.shutil, "which", lambda name: "/usr/bin/rubberband")
-    audio_mixer._stretch(np.zeros((SR, 2), dtype=np.float32), 0.97)
+    audio_mixer._stretch(np.zeros((SR, 2), dtype=np.float32), 0.97, use_cache=False)
     assert "-3" in seen["rbargs"], "the R3 flag must reach the rubberband CLI"
 
 

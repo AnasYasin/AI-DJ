@@ -31,6 +31,7 @@ GOLDEN = json.loads((Path(__file__).parent / "live_golden.json").read_text())
 # Measured 2026-12-14, one run, Sonnet 5.5: see docs/REQUEST_PARSER.md. One case under the score,
 # so one flaky answer does not fail.
 HELD_OUT_FLOOR = 23 / 24
+pytestmark = pytest.mark.usefixtures("dj_names")
 PLAYING = MixRequest(genre="techno", energy="high")
 FACTS = describe_set(GOLDEN["plan"] | {"genre": "techno"}, 1, 600)
 
