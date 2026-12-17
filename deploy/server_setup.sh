@@ -17,7 +17,7 @@ mkdir -p $root/{models,logs,cache,caddy} $data/interim
 cat > $root/server.env <<EOF
 REPO=$repo
 SITE=$site
-SECRET=aidj/app
+SECRET=AIDJ/app
 AWS_DEFAULT_REGION=us-east-1
 EOF
 export AWS_DEFAULT_REGION=us-east-1

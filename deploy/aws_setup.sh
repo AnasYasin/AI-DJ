@@ -51,7 +51,7 @@ role aidj-live '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":
   {"Effect":"Allow","Action":["ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"],"Resource":"'$arn:ecr:us-east-1:$account':repository/aidj"},
   {"Effect":"Allow","Action":"s3:ListBucket","Resource":"'$arn':s3:::aidj-telfy"},
   {"Effect":"Allow","Action":"s3:GetObject","Resource":"'$arn':s3:::aidj-telfy/*"},
-  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":"'$arn:secretsmanager:us-east-1:$account':secret:aidj/app-*"}]}'
+  {"Effect":"Allow","Action":"secretsmanager:GetSecretValue","Resource":"'$arn:secretsmanager:us-east-1:$account':secret:AIDJ/app-*"}]}'
 aws iam attach-role-policy --role-name aidj-live --policy-arn $arn:iam::aws:policy/AmazonSSMManagedInstanceCore
 if ! aws iam get-instance-profile --instance-profile-name aidj-live >/dev/null 2>&1; then
   aws iam create-instance-profile --instance-profile-name aidj-live >/dev/null
