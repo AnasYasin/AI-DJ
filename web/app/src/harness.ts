@@ -81,7 +81,7 @@ export function run(set: SetFile) {
   const out = {
     set: { version: set.version, minutes: +(total / 60).toFixed(2), tracks: set.tracks.length, moments: set.moments.length, tempo: set.tempo ?? set.bpm },
     headline: { moments: set.moments.length, wrong, sample: [350, 380, 392, 746, 1049, 1172].map((t) => `${mmss(t)} ${headline(set, t).join(" | ")}`) },
-    lights: { moments: steps, wrong: badLights.length, first: badLights.slice(0, 8), filterLitWhileOneTrackPlaysAlone: filterAlone, percentOfSetLit: share },
+    lights: { moments: steps, wrong: badLights.length, first: badLights.slice(0, 8), byLight: badLights.reduce((n: Record<string, number>, b) => ((n[b.split("@")[0]] = (n[b.split("@")[0]] ?? 0) + 1), n), {}), filterLitWhileOneTrackPlaysAlone: filterAlone, percentOfSetLit: share },
     parts: { withAnId: parts.length, neverMove: parts.map((e) => e.id).filter((id) => !moved.has(id)), broken: [...broken].slice(0, 10) },
     search: { oneLetter: suggest("g").length, go: suggest("go").map((k) => k.title), noMatch: suggest("zzzz").length },
     errors,

@@ -66,7 +66,9 @@ export function interp(keys: Key[], x: number): number {
 }
 
 export const tempoAt = (set: SetFile, t: number) => (set.tempo ? interp(set.tempo, t) : set.bpm);
-export const loadAt = (k: Track) => (k.n > 1 ? k.start_s - LOAD : -LOAD);
+// The first two tracks are on their decks from the start, so no deck is empty. One definition: the deck,
+// the lights and the line above the controller all read it (the SYNC light and the line once did not).
+export const loadAt = (k: Track) => (k.n > 2 ? k.start_s - LOAD : -LOAD);
 export const fileSeconds = (k: Track) => k.level?.length || k.lanes.pos[k.lanes.pos.length - 1][1];
 export const nudged = (k: Track) => k.n > 1 && Math.abs(k.shift_ms) > 20;
 
@@ -103,8 +105,7 @@ export const NONE: Track = {
 export function deck(set: SetFile, d: number, t: number): DeckState {
   let i = d;
   while (set.tracks[i + 2] && t >= loadAt(set.tracks[i + 2])) i += 2;
-  // the second track is on its deck from the start, so no deck is empty
-  const k = set.tracks[i] ?? NONE, at = k.n === 2 && k !== NONE ? -LOAD : loadAt(k), found = at + NAME + SEEK;
+  const k = set.tracks[i] ?? NONE, at = loadAt(k), found = at + NAME + SEEK;
   const named = t >= at || !!k.waiting, live = t >= k.start_s && t < k.end_s, gone = t >= k.end_s;
   const lane = (name: Lane, rest: number) => (named ? interp(k.lanes[name], t) : rest);
   // before it starts, the disk runs from the start of the file to the cue point and waits there
