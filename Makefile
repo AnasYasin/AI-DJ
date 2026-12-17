@@ -98,6 +98,7 @@ help:
 
 ## ci: run exactly what .github/workflows/ci.yml runs, before every push
 ci:
+	python scripts/check_workflows.py
 	ruff check src/ tests/ scripts/ dags/
 	ruff format --check src/ tests/ scripts/
 	ruff check --config djdata_package/pyproject.toml djdata_package/djdata/seam djdata_package/djdata/sources djdata_package/djdata/store djdata_package/djdata/pipeline.py djdata_package/tests

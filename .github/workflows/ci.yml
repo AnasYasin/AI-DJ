@@ -61,14 +61,13 @@ jobs:
       - name: Run tests
         run: pytest tests/ -v
 
-      # The slow 15 (djdata_package/tests/conftest.py, 700 of 713 s) run when djdata_package changed.
+      # The 28 slow ones (djdata_package/tests/conftest.py, about 12 of 12.5 minutes) run when djdata_package changed.
       - name: Run djdata tests
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           cd djdata_package
           if git diff --quiet "$BASE" HEAD -- . 2>/dev/null; then pytest tests/ -v -m "not slow"; else pytest tests/ -v; fi
         env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
           SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
 
