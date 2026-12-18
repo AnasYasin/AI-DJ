@@ -135,8 +135,12 @@ def pick_styles(
             genre = genre or cards.loc[group, "genre"]
             styles.append({"group": group, "dj": key, "weight": 1.0})
     for word in words or []:
-        own = cards[cards["genre"] == genre]
-        if word == "auto":
+        own, named = cards[cards["genre"] == genre], f"{genre} {word}"  # noqa: F841, in the query
+        # A group no type of which rests on enough seams cannot be planned from (trance blend: 30
+        # seams, 11 the most of one type), and "trance with long blends" ended in an error on
+        # 2026-12-18. Its word gives the genre's groups, as "auto" does.
+        seams = load_group_types().query("group == @named")["seams"]
+        if word == "auto" or (len(seams) and seams.max() < MIN_ROW_SEAMS):
             weight = own["seams"].astype(float)
             if (
                 bpm

@@ -233,3 +233,15 @@ def test_the_energy_levels_take_tracks_from_parts_of_the_genre_that_do_not_overl
     monkeypatch.setattr(predict_model, "WIDE_ENERGY", False)  # the switch back: the styles' band
     old = predict_model.asked_band(styles, 0.5)
     assert old == pytest.approx([0.4875, 0.6425])
+
+
+@pytest.mark.skipif(
+    not any(Path("data/dataset").glob("20*/seams.parquet")), reason="needs the dataset"
+)
+def test_a_style_too_thin_to_plan_from_gives_the_genres_groups():
+    from src.models.set_plan import pick_styles, set_plan
+
+    genre, styles = pick_styles("trance", words=["blend"])  # 30 seams, no type with 15
+    assert genre == "trance" and len(styles) > 1
+    assert len(set_plan(styles, 6)) == 5
+    assert [s["group"] for s in pick_styles("techno", words=["cut"])[1]] == ["techno cut"]

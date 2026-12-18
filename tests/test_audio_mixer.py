@@ -760,6 +760,15 @@ def test_precise_bpm_recovers_a_non_integer_tempo_from_the_audio():
     assert abs(_precise_bpm(info, np.stack([y, y], axis=1)) - 127.4) < 0.05
 
 
+def test_a_hint_at_half_tempo_is_put_in_the_octave_of_the_beat_grid():
+    """Drum and bass: DeepRhythm says 85, the grid and the audio say 170. The set ended in an
+    error on a stretch of 102 % (2026-12-18)."""
+    y = _kick_pattern(seconds=60.0, bpm=170.0)
+    info = _quantised_grid(170.0, 60.0) | {"bpm": 85.0}
+    assert abs(_precise_bpm(info, np.stack([y, y], axis=1)) - 170.0) < 0.05
+    assert abs(_precise_bpm(info) - 170.0) < 3.0  # the grid alone, to its 23 ms: 172.4
+
+
 def test_the_beat_grid_alone_snaps_to_a_quantised_tempo():
     """Documents the failure the audio measurement replaces: 134 BPM reads as 136."""
     info = _quantised_grid(134.0, 240.0)

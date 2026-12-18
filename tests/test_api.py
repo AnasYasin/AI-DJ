@@ -78,6 +78,7 @@ class Fake:
     def __init__(self, request=None, args=None, summary=""):
         self.id, self.summary, self.stopped = uuid.uuid4().hex[:12], summary, False
         self.seen, self.wake, self.over = time.monotonic(), threading.Event(), None
+        self.status = "rendering"
         (app.ROOT / self.id).mkdir(parents=True)
         (app.ROOT / self.id / "0.flac").write_bytes(b"audio")
 
@@ -268,3 +269,52 @@ def test_the_server_stretches_fast_and_importing_it_changes_nothing(monkeypatch)
     assert "-3" in app.audio_mixer.STRETCH_ENGINE_ARGS
     app.fast_stretch()
     assert "-2" in app.audio_mixer.STRETCH_ENGINE_ARGS and app.audio_mixer.STRETCH_HEADROOM == 0.25
+
+
+def test_the_slices_of_a_segment_are_its_samples_and_the_browser_may_keep_them(page):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    one = start(page).json()["id"]
+    folder = app.ROOT / one / "r0"
+    folder.mkdir(parents=True, exist_ok=True)
+    whole = (np.random.default_rng(0).uniform(-0.5, 0.5, (int(app.SLICE_S * 2.5 * SR), 2))).astype(
+        "float32"
+    )
+    sf.write(str(folder / "0.flac"), whole, SR)
+    written = sf.read(str(folder / "0.flac"), dtype="int16")[0]
+    got = [page.get(f"/api/sets/{one}/audio/0/0?part={i}") for i in range(4)]
+    assert [r.status_code for r in got] == [200, 200, 200, 404]
+    assert "immutable" in got[0].headers["cache-control"]
+    joined = np.concatenate([sf.read(io.BytesIO(r.content), dtype="int16")[0] for r in got[:3]])
+    assert np.array_equal(joined, written)
+
+
+def test_a_set_that_ended_in_an_error_gives_its_place_to_the_next_listener(page, monkeypatch):
+    monkeypatch.setattr(app, "SETS_AT_ONCE", 1)
+    one = start(page).json()["id"]
+    assert start(page).status_code == 503
+    app.SETS[one].status = "error"  # three failed sets kept two listeners out on 2026-12-18
+    assert start(page).status_code == 200
+
+
+def test_a_track_whose_beat_grid_and_tempo_disagree_is_not_offered(monkeypatch, tmp_path):
+    import pandas as pd
+
+    for name in ("fits", "half", "unmeasured"):
+        (tmp_path / f"{name}.m4a").write_bytes(b"audio")
+    rows = pd.DataFrame(
+        {
+            "track_id": ["a", "b", "c"], "artist": "x", "title": "y", "bpm": [170.0, 165.0, 128.0],
+            "key": "Am", "genre": "house", "source": "s", "source_ref": ["fits", "half", "unmeasured"],
+            "audio": "full",
+        }
+    )  # fmt: skip
+    bars = pd.DataFrame({"track_id": ["a", "b"], "bar_s": [240 / 166.7, 240 / 123.0]})
+    monkeypatch.setattr(app, "load_tracks", lambda **kw: rows.copy())
+    monkeypatch.setattr(app, "load_structure", lambda: bars)
+    monkeypatch.setattr(app, "HELD", {"s": (tmp_path, "")})
+    held = app.library.__wrapped__()["path"]
+    assert held.notna().to_dict() == {"a": True, "b": False, "c": False}

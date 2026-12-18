@@ -61,7 +61,7 @@ export default function App({ demo }: { demo?: SetFile }) {
 
   const say = (who: Line["who"], text: string) => setLines((old) => [...old, { who, text }]);
   const notes = (texts: (string | undefined)[]) => texts.filter(Boolean).forEach((text) => say("note", text!));
-  const play = (on: boolean) => { clock.playing = on; if (player.current) player.current.wanted = on; setPlaying(on); };
+  const play = (on: boolean) => { clock.playing = on; player.current?.want(on); setPlaying(on); };
   function seek(to: number) {
     if (phase !== "playing") return;
     const at = Math.max(0, Math.min(set.duration_s - 1, to));
@@ -140,6 +140,7 @@ export default function App({ demo }: { demo?: SetFile }) {
     player.current = new Player();
     player.current.volume(+(localStorage.getItem("volume") ?? 1)); // as the listener left it
     clock.source = player.current.time;
+    player.current.asked = play;
     setPhase("building");
   }
   async function change(asked: string, said = false) {
@@ -194,7 +195,7 @@ export default function App({ demo }: { demo?: SetFile }) {
   const busy = !isHome && !failed && (building || (stalled && !lost && state?.status !== "done")); // a step that is still running
   const [doing, coming] = building ? [step[0], failed ? refused || state!.note : step[1]]
     : lost && stalled ? ["The set has ended", "Start a new one"]
-    : busy ? ["Mixing the next part", "The set goes on in a moment"] : headline(set, t);
+    : busy ? [set.duration_s > t + 1 ? "Loading the next part" : "Mixing the next part", "The set goes on in a moment"] : headline(set, t);
   const total = Math.max(state?.total_s ?? 0, set.duration_s, 1); // the bar is the whole set, rendered or not
   const coming_in = set.tracks.find((k) => k.n > 1 && t >= k.start_s && t < k.full_s);
   const current = coming_in ?? set.tracks.findLast((k) => t >= k.full_s);
@@ -304,7 +305,7 @@ export default function App({ demo }: { demo?: SetFile }) {
           <p className="rise relative top-3 mb-1.5 text-sm text-muted tabular-nums" id="eyebrow">{coming}</p>
           <h1 id="headline" // the line is as high for every text, so the controller under it never moves; a long text is smaller
             style={{ fontSize: `min(104px, 11cqw, ${Math.floor(225 / doing.length)}cqw)` }}
-            className="rise relative top-3 mb-4 flex h-[min(104px,11cqw)] items-end font-head leading-none tracking-[.01em] whitespace-nowrap uppercase"><span className={busy ? "dots" : ""}>{doing}</span></h1>
+            className="rise relative top-3 mb-1.5 flex h-[min(104px,11cqw)] items-end font-head leading-none tracking-[.01em] whitespace-nowrap uppercase"><span className={busy ? "dots" : ""}>{doing}</span></h1>
           <Controller set={decks} clock={clock} onFrame={onFrame} />
         </main>
 
@@ -321,8 +322,8 @@ export default function App({ demo }: { demo?: SetFile }) {
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seek((total * (e.clientX - r.left)) / r.width); }}
           onKeyDown={(e) => { if (e.key === "ArrowRight") seek(clock.t + 10); if (e.key === "ArrowLeft") seek(clock.t - 10); }}>
           <b className="relative h-[3px] flex-1 overflow-hidden rounded-sm bg-line">
-            {/* what is rendered so far, and over it what has played */}
-            <i className="absolute inset-y-0 left-0 bg-muted/50" style={{ width: `${(100 * set.duration_s) / total}%` }} />
+            {/* what this browser has of the set and can play, and over it what has played */}
+            <i className="absolute inset-y-0 left-0 bg-muted/50" style={{ width: `${(100 * (player.current?.loaded() ?? set.duration_s)) / total}%` }} />
             <i className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${(100 * Math.max(t, 0)) / total}%` }} />
           </b>
         </div>
