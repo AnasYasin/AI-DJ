@@ -93,14 +93,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the first step compares with main as it was before this push
+      # The golden sets call the paid API, so they run only when the request or chat code changed
+      # (the prompts are in src/intent) or their own tests did (Anas, 2026-12-18).
+      - name: Did the request or chat code change
+        id: changed
+        run: |
+          if git diff --quiet "$BASE" HEAD -- src/intent tests/test_intent.py tests/test_live.py 2>/dev/null; then echo "run=no" >> "$GITHUB_OUTPUT"; else echo "run=yes" >> "$GITHUB_OUTPUT"; fi
+        env:
+          BASE: ${{ github.event.before }}
       - uses: actions/setup-python@v7
+        if: steps.changed.outputs.run == 'yes'
         with:
           python-version: "3.10"
       - name: Install system dependencies
+        if: steps.changed.outputs.run == 'yes'
         run: sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg
       - name: Install Python dependencies
+        if: steps.changed.outputs.run == 'yes'
         run: pip install -r requirements-api.txt pytest pytest-asyncio
       - name: Golden sets
+        if: steps.changed.outputs.run == 'yes'
         run: pytest tests/test_intent.py tests/test_live.py -m api -s
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
