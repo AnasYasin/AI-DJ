@@ -247,7 +247,7 @@ export default function App({ demo }: { demo?: SetFile }) {
   if (isHome) return <Home onAsk={(text) => void build(text)} />;
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1680px] flex-col px-4 min-[1101px]:h-dvh min-[1101px]:min-h-[640px] min-[1101px]:px-8">
-      <header className="flex flex-wrap items-center gap-4 pt-4 text-[13px] whitespace-nowrap text-muted">
+      <header className="flex flex-wrap items-center gap-4 border-b border-line pt-4 pb-3 text-[13px] whitespace-nowrap text-muted">
         <b className="font-head text-2xl leading-none font-normal tracking-[.06em] text-ink">AI DJ</b>
         {phase === "playing" && <><span className="text-accent before:mr-[7px] before:inline-block before:size-[7px] before:rounded-full before:bg-accent">On air</span><span className="first-letter:uppercase">{set.genre}</span></>}
         <span className="flex-1" />

@@ -77,5 +77,5 @@ aside ol > li:not(.arrive) { animation-delay: calc(60ms * min(sibling-index() - 
 
 /* a step that is still running: one, two, three dots, again */
 .dots { position: relative; }
-.dots::after { position: absolute; left: 100%; bottom: 0; content: "."; animation: dots 1.5s steps(1) infinite; }
+.dots::after { position: absolute; left: 100%; content: "."; animation: dots 1.5s steps(1) infinite; }
 @keyframes dots { 33% { content: ".."; } 66% { content: "..."; } }
