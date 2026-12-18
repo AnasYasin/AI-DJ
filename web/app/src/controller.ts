@@ -134,7 +134,7 @@ function fillScreen(id: string, s: DeckState, file: SetFile) {
   const out = interp(k.lanes.pos, file.tracks[k.n]?.start_s ?? k.end_s); // where the next track comes in
   $(id + "title").textContent = s.named ? k.title : "No track";
   $(id + "num").textContent = s.named ? String(k.n) : "";
-  $(id + "meta").textContent = s.named ? `${k.artist} · ${k.key}` : "";
+  $(id + "meta").textContent = s.named && k.artist ? `${k.artist} · ${k.key}` : "";
   $(id + "bpm").textContent = s.named ? String(Math.round(k.bpm)) : "";
   $(id + "wave").innerHTML = s.named ? bars.map((v, j) => `<rect x="${j * 3.733}" y="${16 - v * 16}" width="2.5" height="${v * 32}" fill="${DECK}" opacity=".85"/>`).join("") : "";
   $(id + "marks").innerHTML = s.named && !k.waiting ? `<path d="M${x(k.cue_s) - 5} 91h10l-5 6z" fill="#fff"/><path d="M${x(k.cue_s)} 96v32" stroke="#fff" opacity=".6"/>
@@ -151,9 +151,9 @@ export function draw(file: SetFile, t: number) {
     const what = s.named ? `${k.n}|${k.title}|${!!k.waiting}` : "";
     if (shown[d] !== what) { shown[d] = what; fillScreen(id, s, file); }
     // the screen
-    const hx = 32 + 336 * (s.named ? Math.min(Math.max(s.pos / dur, 0), 1) : 0), beats = (s.pos - k.cue_s) / (60 / k.bpm);
+    const hx = 32 + 336 * (s.named && dur > 0 ? Math.min(Math.max(s.pos / dur, 0), 1) : 0), beats = (s.pos - k.cue_s) / (60 / k.bpm);
     $(id + "state").textContent = s.state;
-    set(id + "played", "width", hx - 32); set(id + "head", "transform", `translate(${hx} 0)`); set(id + "head", "opacity", +(s.named && !k.waiting)); // no playhead on a track that has no audio yet
+    set(id + "played", "width", hx - 32); set(id + "head", "transform", `translate(${hx} 0)`); set(id + "head", "opacity", +(s.named && !k.waiting && dur > 0)); // no playhead on a track that has no audio yet, or no length: it stood left of the screen as a white line
     $(id + "bar").textContent = s.named && s.pos >= k.cue_s ? `BAR ${k.cue_bar + Math.floor(beats / 4)}` : s.named ? `${mmss(s.pos)} TO CUE ${mmss(k.cue_s)}` : "";
     $(id + "left").textContent = s.live ? `-${mmss(k.end_s - t)}` : "";
     // the tempo fader: how far the set's tempo is from the track's own

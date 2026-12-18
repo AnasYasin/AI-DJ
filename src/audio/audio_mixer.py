@@ -2128,7 +2128,9 @@ def _prepare_track(
         )
     if abs(eps) > 0.003:
         log.info("  grid phase calibration: %+.0f ms (%s)", eps * 1000, Path(path).stem[:30])
-        bars = bars + eps
+        # never before the file: a first bar at 0.0 with a grid 6 ms early gave a start of -264
+        # samples, which cuts from the end of the audio, and the mix was empty (2026-12-18)
+        bars = np.maximum(bars + eps, 0.0)
         beat_times = beat_times + eps
 
     return {

@@ -1872,3 +1872,26 @@ def test_a_loud_track_of_a_live_set_comes_down_all_the_way():
     assert track_gain_db(-6.5, -14.0, down_limit=False) == -7.5  # was -6: 1.5 dB over the rest
     assert track_gain_db(-25.0, -14.0, down_limit=False) == 6.0, "turning up keeps its limit"
     assert track_gain_db(-6.5, -14.0, down_limit=True) == -6.0, "a legacy render is as it was"
+
+
+def test_a_grid_that_is_early_does_not_put_the_first_bar_before_the_file(monkeypatch, tmp_path):
+    """Vortex (ebcb318c77a2): first bar at 0.0, grid 6 ms early, window from bar 0. The cut started
+    at sample -264, which counts from the end, and the set ended in an error on an empty mix."""
+    from src.audio import audio_mixer
+
+    bar = 240.0 / BPM
+    bars = [round(i * bar, 3) for i in range(40)]
+    info = {
+        "bpm": BPM, "bars": bars, "beats": [round(i * bar / 4, 3) for i in range(160)],
+        "sections": [{"label": "drop", "bars": [0, 39]}], "bar_energy": [0.5] * 40,
+        "phrase_bars": 8, "phrase_offset": 0, "downbeat_source": "beat_this",
+        "downbeat_confidence": 1.0, "duration": 40 * bar, "n_bars": 40,
+    }  # fmt: skip
+    y = _kick_pattern(seconds=40 * bar)
+    monkeypatch.setattr(audio_mixer, "segment", lambda path: info)
+    monkeypatch.setattr(audio_mixer, "load_audio", lambda path: np.stack([y, y], axis=1))
+    monkeypatch.setattr(audio_mixer, "_calibrate_grid_phase", lambda *a: -0.006)
+    monkeypatch.setattr(audio_mixer, "_precise_bpm", lambda *a: float(BPM))
+    t = audio_mixer._prepare_track(tmp_path / "vortex.m4a", float(BPM), 8, 16, cue=(0, 16))
+    assert t["bars"][0] == 0.0 and t["cue_in_bar"] == 0
+    assert len(t["audio"][int(t["bars"][0] * SR) : int(t["bars"][16] * SR)]) > 16 * bar * SR - 600

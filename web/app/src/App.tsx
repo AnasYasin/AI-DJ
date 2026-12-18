@@ -302,10 +302,12 @@ export default function App({ demo }: { demo?: SetFile }) {
         </aside>
 
         <main className="@container max-[860px]:order-first min-[1101px]:flex min-[1101px]:flex-col min-[1101px]:justify-center">
-          <p className="rise relative top-3 mb-1.5 text-sm text-muted tabular-nums" id="eyebrow">{coming}</p>
-          <h1 id="headline" // the line is as high for every text, so the controller under it never moves; a long text is smaller
-            style={{ fontSize: `min(104px, 11cqw, ${Math.floor(225 / doing.length)}cqw)` }}
-            className="rise relative top-3 mb-1.5 flex h-[min(104px,11cqw)] items-end font-head leading-none tracking-[.01em] whitespace-nowrap uppercase"><span className={busy ? "dots" : ""}>{doing}</span></h1>
+          {/* as high for every text, so the controller under it never moves; a long text is smaller, and the small line sits on it */}
+          <div className="rise relative top-3 mb-1.5 flex h-[calc(min(104px,11cqw)+1.75rem)] flex-col justify-end">
+            <p className="mb-1.5 text-sm text-muted tabular-nums" id="eyebrow">{coming}</p>
+            <h1 id="headline" style={{ fontSize: `min(104px, 11cqw, ${Math.floor(225 / doing.length)}cqw)` }}
+              className="font-head leading-none tracking-[.01em] whitespace-nowrap uppercase"><span className={busy ? "dots" : ""}>{doing}</span></h1>
+          </div>
           <Controller set={decks} clock={clock} onFrame={onFrame} />
         </main>
 
