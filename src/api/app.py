@@ -78,6 +78,7 @@ log = logging.getLogger(__name__)
 # a playing track made longer would jump. The stretch cache is keyed on the engine.
 FAST_STRETCH = {"STRETCH_ENGINE_ARGS": {"-2": "", "--no-threads": ""}, "STRETCH_HEADROOM": 0.25}
 OFF_GRID = 0.04  # a track's beat grid and its tempo in the dataset this far apart: not offered
+SWAPS = 3  # tracks a set may lose to a failed render before it ends in an error
 STRETCH_FAR = 0.07  # a track this far from the opener's tempo: the set takes the median tempo
 
 ROOT = Path("data/interim/live")
@@ -364,6 +365,7 @@ class Live:
         # render it made useless, which cannot be stopped.
         self.flying: list[tuple] = []
         self.failed: tuple | None = None  # the (part, recipe) whose render raised
+        self.bad: set[str] = set()  # the tracks whose part did not render: never planned again
         self.heard = 0.0  # the set second the listener is at, from the page's poll
         self.total_s = args["minutes"] * 60.0  # the set's length as asked, for the page's bar
         self.rev = self.v = 0  # the plan's revision, and the version of the state
@@ -381,11 +383,18 @@ class Live:
         )
 
     def run(self) -> None:
+        if self.planned():
+            threading.Thread(target=self.render, daemon=True).start()
+            self.render()
+
+    def planned(self) -> bool:
+        """Plan the set from its request, without the tracks that did not render (`replace`)."""
         try:
             a = self.args
             plan = planner(
                 a["genre"], a["bpm"], a["n_tracks"], a["curve"],
                 audio="full", dj=a["dj"], style=a["style"], energy=a["energy"],
+                exclude_ids=self.bad,
             )  # fmt: skip
             paths = [audio_of(t) for t in plan["tracks"]]
             # The set plays at the first track's own tempo (Anas, 2026-12-15): it is not
@@ -404,13 +413,13 @@ class Live:
                 self.plan, self.paths, self.status = plan, paths, "rendering"
                 self.v += 1
             self.say("plan", tempo=tempo, tracks=names(plan))
-            threading.Thread(target=self.render, daemon=True).start()
-            self.render()
+            return True
         except Exception:  # the page shows it
             log.exception("set %s", self.id)
             self.say("error", where="planning", error=traceback.format_exc())
             self.status, self.note = "error", NO_SET
             self.v += 1
+            return False
 
     def say(self, event: str, **data) -> None:
         """One line in the set's log: when, where the listener is, what happened."""
@@ -482,9 +491,10 @@ class Live:
                 except Exception:  # the page shows it; the worker lives for the next plan
                     log.exception("set %s part %d", self.id, j)
                     self.say("error", where=f"render of part {j}", error=traceback.format_exc())
-                    with self.lock:
-                        self.failed, self.note = mine, NO_PART
-                        self.v += 1
+                    if not self.replace(j):
+                        with self.lock:
+                            self.failed, self.note = mine, NO_PART
+                            self.v += 1
                     continue
                 finally:
                     TURNS.give_back()
@@ -519,6 +529,37 @@ class Live:
             self.say("error", where="render", error=traceback.format_exc())
             self.status, self.note = "error", NO_PART
             self.v += 1
+
+    def replace(self, j: int) -> bool:
+        """Part `j` did not render: the track it brings in leaves the set, and the tracks after
+        the one before it are planned again without it (Anas, 2026-12-18). False: the set ends."""
+        # ponytail: the incoming track is blamed, because the one before it rendered in the part
+        # before, and the whole rest is planned again. One track swapped in its place when a
+        # listener minds, and a set whose first track fails is planned again from the start.
+        try:
+            with self.changing:
+                plan = self.plan
+                if j >= len(plan["tracks"]) or len(self.bad) >= SWAPS:
+                    return False
+                bad = plan["tracks"][j]
+                self.bad.add(bad["track_id"])
+                if j == 0:
+                    return self.planned()
+                # a picked track that cannot be rendered is not kept as the picked ones are
+                plan = plan | {"queued": [x for x in plan.get("queued", []) if x not in self.bad]}
+                new = change_request(
+                    plan, j - 1, resolve(self.request)[0] | {"tempo_step": 0},
+                    planner=planner, gone=gone() | self.bad, grow=False,
+                )  # fmt: skip
+                self.adopt(new, j - 1)
+            self.say("track replaced", part=j, track=bad["title"], track_id=bad["track_id"])
+            return True
+        except Exception:
+            log.exception("set %s: no other track for part %d", self.id, j)
+            self.say(
+                "error", where=f"replacing the track of part {j}", error=traceback.format_exc()
+            )
+            return False
 
     def publish(self) -> None:
         """The set file of the parts as they are now. Under the lock."""

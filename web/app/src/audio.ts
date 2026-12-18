@@ -47,7 +47,7 @@ export class Player {
   private held_until = 0; // the clock's time the bars now going round end
   private rounds = 0; // how many times in a row bars have gone round
   private out = new GainNode(this.ctx); // the listener's volume
-  private awake = Object.assign(new Audio(nothing()), { loop: true });
+  private awake = new Audio(); // what the phone sees playing, so the set goes on in the background
   private hidden = window.setInterval(() => document.hidden && this.tick(), 250); // no frames in the background
   private was = false; // the slice under the clock was there at the last look
   wanted = true; // the listener has not paused
@@ -56,7 +56,17 @@ export class Player {
 
   constructor() {
     void this.ctx.suspend();
-    this.out.connect(this.ctx.destination);
+    // A phone stops an audio context when the browser leaves the screen, and goes on playing an
+    // audio element. So on a phone the set's sound goes out through the element, as the samples
+    // the context makes. A laptop plays the context as before, with a silent element beside it.
+    if (matchMedia("(pointer: coarse)").matches) {
+      const to = this.ctx.createMediaStreamDestination();
+      this.out.connect(to);
+      this.awake.srcObject = to.stream;
+    } else {
+      this.out.connect(this.ctx.destination);
+      Object.assign(this.awake, { src: nothing(), loop: true });
+    }
     this.origin = this.ctx.currentTime + AHEAD;
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: "AI DJ", artist: "A set mixed for you" });

@@ -318,3 +318,36 @@ def test_a_track_whose_beat_grid_and_tempo_disagree_is_not_offered(monkeypatch, 
     monkeypatch.setattr(app, "HELD", {"s": (tmp_path, "")})
     held = app.library.__wrapped__()["path"]
     assert held.notna().to_dict() == {"a": True, "b": False, "c": False}
+
+
+def test_a_track_whose_part_does_not_render_leaves_the_set_for_another(monkeypatch, tmp_path):
+    """Anas, 2026-12-18: one track that fails does not end the set. Asked of `Live.replace`."""
+    tracks = [{"track_id": x, "title": x} for x in "abcd"]
+    one = SimpleNamespace(
+        id="s", bad=set(), changing=threading.Lock(), request=None, said=[], took=[],
+        plan={"tracks": tracks, "queued": ["c"]},
+    )  # fmt: skip
+    one.say = lambda event, **data: one.said.append(event)
+    one.adopt = lambda plan, now: one.took.append((plan, now))
+
+    def replan(plan, now, asked, planner, gone, grow):
+        assert "c" in gone and "c" not in plan["queued"] and not grow
+        return {"tracks": plan["tracks"][: now + 1] + [{"track_id": "e", "title": "e"}]}
+
+    monkeypatch.setattr(app, "resolve", lambda request: ({}, []))
+    monkeypatch.setattr(app, "gone", lambda: frozenset())
+    monkeypatch.setattr(app, "change_request", replan)
+    assert app.Live.replace(one, 2)  # part 2 brings in track c
+    ((plan, now),) = one.took
+    assert [t["track_id"] for t in plan["tracks"]] == ["a", "b", "e"] and now == 1
+    assert one.bad == {"c"} and one.said == ["track replaced"]
+    # the first track failed: the set is planned again without it
+    one.planned = lambda: one.said.append("planned") or True
+    assert app.Live.replace(one, 0) and one.bad == {"a", "c"} and one.said[-1] == "planned"
+    # no end to it is not a set: after `SWAPS` tracks the set ends in its error
+    one.bad |= {"x"}
+    assert len(one.bad) == app.SWAPS and not app.Live.replace(one, 1)
+    # and no other track in the pool ends it too
+    one.bad = set()
+    monkeypatch.setattr(app, "change_request", lambda *a, **k: 1 / 0)
+    assert not app.Live.replace(one, 1)
