@@ -5,7 +5,10 @@
 import { type DeckState, type SetFile, NAME, SEEK, deck, fileSeconds, interp, loadAt, mmss, tempoAt } from "./set";
 
 const $ = (id: string) => document.getElementById(id) as unknown as SVGElement & HTMLElement;
-const set = (id: string, k: string, v: string | number) => $(id).setAttribute(k, String(v));
+// Only what changed is written: a value written again makes the browser lay the part out and
+// paint it again, 60 times a second, and a phone does not keep up with that (2026-12-18).
+const set = (id: string, k: string, v: string | number) => { const e = $(id); if (e.getAttribute(k) !== String(v)) e.setAttribute(k, String(v)); };
+const text = (id: string, v: string) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 const lit = (el: SVGElement & HTMLElement, on: boolean, c: string) => {
   el.setAttribute("fill", on ? c : el.dataset.off || "var(--line)");
   el.classList.toggle("lit", on);
@@ -132,10 +135,10 @@ function fillScreen(id: string, s: DeckState, file: SetFile) {
   const k = s.k, dur = fileSeconds(k), x = (p: number) => 32 + (336 * p) / dur;
   const level = k.level ?? [], bars = times(90, (j) => (level[Math.floor((j * level.length) / 90)] ?? 0) / 99);
   const out = interp(k.lanes.pos, file.tracks[k.n]?.start_s ?? k.end_s); // where the next track comes in
-  $(id + "title").textContent = s.named ? k.title : "No track";
-  $(id + "num").textContent = s.named ? String(k.n) : "";
-  $(id + "meta").textContent = s.named ? `${k.artist} · ${k.key}` : "";
-  $(id + "bpm").textContent = s.named ? String(Math.round(k.bpm)) : "";
+  text(id + "title", s.named ? k.title : "No track");
+  text(id + "num", s.named ? String(k.n) : "");
+  text(id + "meta", s.named && k.artist ? `${k.artist} · ${k.key}` : "");
+  text(id + "bpm", s.named ? String(Math.round(k.bpm)) : "");
   $(id + "wave").innerHTML = s.named ? bars.map((v, j) => `<rect x="${j * 3.733}" y="${16 - v * 16}" width="2.5" height="${v * 32}" fill="${DECK}" opacity=".85"/>`).join("") : "";
   $(id + "marks").innerHTML = s.named && !k.waiting ? `<path d="M${x(k.cue_s) - 5} 91h10l-5 6z" fill="#fff"/><path d="M${x(k.cue_s)} 96v32" stroke="#fff" opacity=".6"/>
     <path d="M${x(out)} 92v38" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="3 2"/>` : "";
@@ -151,22 +154,22 @@ export function draw(file: SetFile, t: number) {
     const what = s.named ? `${k.n}|${k.title}|${!!k.waiting}` : "";
     if (shown[d] !== what) { shown[d] = what; fillScreen(id, s, file); }
     // the screen
-    const hx = 32 + 336 * (s.named ? Math.min(Math.max(s.pos / dur, 0), 1) : 0), beats = (s.pos - k.cue_s) / (60 / k.bpm);
-    $(id + "state").textContent = s.state;
-    set(id + "played", "width", hx - 32); set(id + "head", "transform", `translate(${hx} 0)`); set(id + "head", "opacity", +(s.named && !k.waiting)); // no playhead on a track that has no audio yet
-    $(id + "bar").textContent = s.named && s.pos >= k.cue_s ? `BAR ${k.cue_bar + Math.floor(beats / 4)}` : s.named ? `${mmss(s.pos)} TO CUE ${mmss(k.cue_s)}` : "";
-    $(id + "left").textContent = s.live ? `-${mmss(k.end_s - t)}` : "";
+    const hx = 32 + 336 * (s.named && dur > 0 ? Math.min(Math.max(s.pos / dur, 0), 1) : 0), beats = (s.pos - k.cue_s) / (60 / k.bpm);
+    text(id + "state", s.state);
+    set(id + "played", "width", hx - 32); set(id + "head", "transform", `translate(${hx} 0)`); set(id + "head", "opacity", +(s.named && !k.waiting && dur > 0)); // no playhead on a track that has no audio yet, or no length: it stood left of the screen as a white line
+    text(id + "bar", s.named && s.pos >= k.cue_s ? `BAR ${k.cue_bar + Math.floor(beats / 4)}` : s.named ? `${mmss(s.pos)} TO CUE ${mmss(k.cue_s)}` : "");
+    text(id + "left", s.live ? `-${mmss(k.end_s - t)}` : "");
     // the tempo fader: how far the set's tempo is from the track's own
     const pct = k.waiting ? 0 : (bpm / k.bpm - 1) * 100;
     // 8 % is the end of the slot, and the cap stays inside it
     set(id + "pitch", "transform", `translate(0 ${s.named ? Math.max(-44, Math.min(44, -pct * 5.5)) : 0})`);
-    $(id + "pct").textContent = s.named ? `${pct > 0 ? "+" : ""}${pct.toFixed(1)} %` : "";
+    text(id + "pct", s.named ? `${pct > 0 ? "+" : ""}${pct.toFixed(1)} %` : "");
     // the disk: one turn of the inner ring is one bar
     set(id + "plat", "transform", `rotate(${s.angle % 360})`);
     set(id + "ring", "stroke-dasharray", `${s.named ? (100 * s.pos) / dur : 0} 100`);
     set(id + "inner", "stroke-dasharray", `${s.live ? 100 * ((beats / 4) % 1) : 0} 100`);
-    $(id + "jogt").textContent = s.named ? mmss(s.pos) : "";
-    $(id + "jogs").textContent = s.state === "CUED" ? "AT CUE" : "";
+    text(id + "jogt", s.named ? mmss(s.pos) : "");
+    text(id + "jogs", s.state === "CUED" ? "AT CUE" : "");
     // the buttons
     lit($(id + "play"), s.live, DECK); set(id + "play", "filter", s.live ? "url(#glow)" : ""); $(id + "playt").style.fill = s.live ? INK : "";
     lit($(id + "cue"), s.state === "CUED", "var(--pad)"); $(id + "cuet").style.fill = s.state === "CUED" ? INK : "";

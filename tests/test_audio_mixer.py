@@ -760,6 +760,15 @@ def test_precise_bpm_recovers_a_non_integer_tempo_from_the_audio():
     assert abs(_precise_bpm(info, np.stack([y, y], axis=1)) - 127.4) < 0.05
 
 
+def test_a_hint_at_half_tempo_is_put_in_the_octave_of_the_beat_grid():
+    """Drum and bass: DeepRhythm says 85, the grid and the audio say 170. The set ended in an
+    error on a stretch of 102 % (2026-12-18)."""
+    y = _kick_pattern(seconds=60.0, bpm=170.0)
+    info = _quantised_grid(170.0, 60.0) | {"bpm": 85.0}
+    assert abs(_precise_bpm(info, np.stack([y, y], axis=1)) - 170.0) < 0.05
+    assert abs(_precise_bpm(info) - 170.0) < 3.0  # the grid alone, to its 23 ms: 172.4
+
+
 def test_the_beat_grid_alone_snaps_to_a_quantised_tempo():
     """Documents the failure the audio measurement replaces: 134 BPM reads as 136."""
     info = _quantised_grid(134.0, 240.0)
@@ -1863,3 +1872,26 @@ def test_a_loud_track_of_a_live_set_comes_down_all_the_way():
     assert track_gain_db(-6.5, -14.0, down_limit=False) == -7.5  # was -6: 1.5 dB over the rest
     assert track_gain_db(-25.0, -14.0, down_limit=False) == 6.0, "turning up keeps its limit"
     assert track_gain_db(-6.5, -14.0, down_limit=True) == -6.0, "a legacy render is as it was"
+
+
+def test_a_grid_that_is_early_does_not_put_the_first_bar_before_the_file(monkeypatch, tmp_path):
+    """Vortex (ebcb318c77a2): first bar at 0.0, grid 6 ms early, window from bar 0. The cut started
+    at sample -264, which counts from the end, and the set ended in an error on an empty mix."""
+    from src.audio import audio_mixer
+
+    bar = 240.0 / BPM
+    bars = [round(i * bar, 3) for i in range(40)]
+    info = {
+        "bpm": BPM, "bars": bars, "beats": [round(i * bar / 4, 3) for i in range(160)],
+        "sections": [{"label": "drop", "bars": [0, 39]}], "bar_energy": [0.5] * 40,
+        "phrase_bars": 8, "phrase_offset": 0, "downbeat_source": "beat_this",
+        "downbeat_confidence": 1.0, "duration": 40 * bar, "n_bars": 40,
+    }  # fmt: skip
+    y = _kick_pattern(seconds=40 * bar)
+    monkeypatch.setattr(audio_mixer, "segment", lambda path: info)
+    monkeypatch.setattr(audio_mixer, "load_audio", lambda path: np.stack([y, y], axis=1))
+    monkeypatch.setattr(audio_mixer, "_calibrate_grid_phase", lambda *a: -0.006)
+    monkeypatch.setattr(audio_mixer, "_precise_bpm", lambda *a: float(BPM))
+    t = audio_mixer._prepare_track(tmp_path / "vortex.m4a", float(BPM), 8, 16, cue=(0, 16))
+    assert t["bars"][0] == 0.0 and t["cue_in_bar"] == 0
+    assert len(t["audio"][int(t["bars"][0] * SR) : int(t["bars"][16] * SR)]) > 16 * bar * SR - 600

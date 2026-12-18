@@ -28,6 +28,7 @@ get "dataset/$date" "$data/dataset/${date%/}"
 aws s3 cp --only-show-errors $bucket/models/pair_model.pt $root/models/pair_model.pt
 get models/cache $root/cache
 for pair in djdata:raveform djdata_djs:djs; do
-  for kind in tracks segments voice; do get "${pair%:*}/$kind" "$data/djdata/${pair#*:}/$kind"; done
+  # curves: the waveform on the decks
+  for kind in tracks segments voice curves; do get "${pair%:*}/$kind" "$data/djdata/${pair#*:}/$kind"; done
 done
 echo "tracks: $(find $data/djdata/*/tracks -type f | wc -l)"; df -h / | tail -1

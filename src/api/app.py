@@ -32,6 +32,7 @@ ponytail: plans only from audio that is on this machine (`library`), so a set ne
 from datetime import date, datetime
 from functools import lru_cache, partial
 import hashlib
+import io
 import json
 import logging
 import os
@@ -45,12 +46,13 @@ import traceback
 from typing import Literal
 import uuid
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator
+import soundfile as sf
 
 from src.audio import audio_mixer
 from src.audio.audio_mixer import SR, load_audio
@@ -58,7 +60,7 @@ from src.audio.gimmicks import ALL as GIMMICKS
 from src.audio.segments import render_segment, report, window
 from src.audio.set_file import build
 from src.data.audio_segmenter import CACHE_DIR, _cache_key, segment
-from src.data.dataset import load_tracks
+from src.data.dataset import load_structure, load_tracks
 from src.data.track_fetcher import HELD
 from src.intent.live import ending_from, respond
 from src.intent.request import MAX_INPUT_CHARS, MixRequest, next_turn, resolve
@@ -75,6 +77,8 @@ log = logging.getLogger(__name__)
 # saved nothing (76 against 77 CPU s for two parts), and R2 gives other audio when the end moves, so
 # a playing track made longer would jump. The stretch cache is keyed on the engine.
 FAST_STRETCH = {"STRETCH_ENGINE_ARGS": {"-2": "", "--no-threads": ""}, "STRETCH_HEADROOM": 0.25}
+OFF_GRID = 0.04  # a track's beat grid and its tempo in the dataset this far apart: not offered
+SWAPS = 3  # tracks a set may lose to a failed render before it ends in an error
 STRETCH_FAR = 0.07  # a track this far from the opener's tempo: the set takes the median tempo
 
 ROOT = Path("data/interim/live")
@@ -110,6 +114,10 @@ ASKS_A_DAY = int(os.environ.get("AIDJ_ASKS_A_DAY", 500))  # requests and chat li
 PASSWORD = os.environ.get("AIDJ_PASSWORD", "")  # one for everybody, none on a laptop
 CHAT_KEPT = 19  # lines of the chat the model reads: every one is paid again on every turn
 TRIES_A_MINUTE = 20  # wrong passwords, all visitors together
+SLICE_S = (
+    30  # seconds of a segment in one download; `SLICE` in the page's audio.ts is the same number
+)
+KEEP = {"Cache-Control": "private, max-age=86400, immutable"}  # the browser keeps audio it has
 AWAY_S = 150.0  # a page asks every second, a hidden one every minute: after this nobody is there
 KEPT_S = 2 * 3600.0  # a listener who comes back within this finds the set where it was
 OVER_S = 600.0  # a set played to its end is kept this long, for a listener who goes back in it
@@ -227,6 +235,12 @@ def library() -> pd.DataFrame:
     files = {s: {p.stem: p for p in folder.glob("*")} for s, (folder, _) in HELD.items()}
     df["path"] = [files.get(s, {}).get(r) for s, r in zip(df["source"], df["source_ref"])]
     df["artist"] = df["artist"].str.replace(STAMP, "", regex=True)
+    # The mixer takes a track's tempo from its beat grid and refuses a stretch over 8 %. Where the
+    # grid and the dataset's tempo are further apart than `OFF_GRID` (606 of 12,153 tracks on
+    # 2026-12-18) the planner promises what the mixer refuses, and the set ended in an error.
+    # ponytail: left out, since it is not known which of the two is right. Measure them again.
+    grid = df["track_id"].map(240.0 / load_structure().set_index("track_id")["bar_s"])
+    df.loc[~(np.log(grid / df["bpm"]).abs() <= OFF_GRID), "path"] = None
     return df.set_index("track_id")
 
 
@@ -351,6 +365,7 @@ class Live:
         # render it made useless, which cannot be stopped.
         self.flying: list[tuple] = []
         self.failed: tuple | None = None  # the (part, recipe) whose render raised
+        self.bad: set[str] = set()  # the tracks whose part did not render: never planned again
         self.heard = 0.0  # the set second the listener is at, from the page's poll
         self.total_s = args["minutes"] * 60.0  # the set's length as asked, for the page's bar
         self.rev = self.v = 0  # the plan's revision, and the version of the state
@@ -362,14 +377,24 @@ class Live:
         threading.Thread(target=self.run, daemon=True).start()
 
     def here(self) -> bool:
-        return not self.stopped and time.monotonic() - self.seen < AWAY_S
+        # a set that ended in an error has nothing more to play: its place is free at once
+        return (
+            not self.stopped and self.status != "error" and time.monotonic() - self.seen < AWAY_S
+        )
 
     def run(self) -> None:
+        if self.planned():
+            threading.Thread(target=self.render, daemon=True).start()
+            self.render()
+
+    def planned(self) -> bool:
+        """Plan the set from its request, without the tracks that did not render (`replace`)."""
         try:
             a = self.args
             plan = planner(
                 a["genre"], a["bpm"], a["n_tracks"], a["curve"],
                 audio="full", dj=a["dj"], style=a["style"], energy=a["energy"],
+                exclude_ids=self.bad,
             )  # fmt: skip
             paths = [audio_of(t) for t in plan["tracks"]]
             # The set plays at the first track's own tempo (Anas, 2026-12-15): it is not
@@ -388,13 +413,13 @@ class Live:
                 self.plan, self.paths, self.status = plan, paths, "rendering"
                 self.v += 1
             self.say("plan", tempo=tempo, tracks=names(plan))
-            threading.Thread(target=self.render, daemon=True).start()
-            self.render()
+            return True
         except Exception:  # the page shows it
             log.exception("set %s", self.id)
             self.say("error", where="planning", error=traceback.format_exc())
             self.status, self.note = "error", NO_SET
             self.v += 1
+            return False
 
     def say(self, event: str, **data) -> None:
         """One line in the set's log: when, where the listener is, what happened."""
@@ -466,9 +491,10 @@ class Live:
                 except Exception:  # the page shows it; the worker lives for the next plan
                     log.exception("set %s part %d", self.id, j)
                     self.say("error", where=f"render of part {j}", error=traceback.format_exc())
-                    with self.lock:
-                        self.failed, self.note = mine, NO_PART
-                        self.v += 1
+                    if not self.replace(j):
+                        with self.lock:
+                            self.failed, self.note = mine, NO_PART
+                            self.v += 1
                     continue
                 finally:
                     TURNS.give_back()
@@ -503,6 +529,37 @@ class Live:
             self.say("error", where="render", error=traceback.format_exc())
             self.status, self.note = "error", NO_PART
             self.v += 1
+
+    def replace(self, j: int) -> bool:
+        """Part `j` did not render: the track it brings in leaves the set, and the tracks after
+        the one before it are planned again without it (Anas, 2026-12-18). False: the set ends."""
+        # ponytail: the incoming track is blamed, because the one before it rendered in the part
+        # before, and the whole rest is planned again. One track swapped in its place when a
+        # listener minds, and a set whose first track fails is planned again from the start.
+        try:
+            with self.changing:
+                plan = self.plan
+                if j >= len(plan["tracks"]) or len(self.bad) >= SWAPS:
+                    return False
+                bad = plan["tracks"][j]
+                self.bad.add(bad["track_id"])
+                if j == 0:
+                    return self.planned()
+                # a picked track that cannot be rendered is not kept as the picked ones are
+                plan = plan | {"queued": [x for x in plan.get("queued", []) if x not in self.bad]}
+                new = change_request(
+                    plan, j - 1, resolve(self.request)[0] | {"tempo_step": 0},
+                    planner=planner, gone=gone() | self.bad, grow=False,
+                )  # fmt: skip
+                self.adopt(new, j - 1)
+            self.say("track replaced", part=j, track=bad["title"], track_id=bad["track_id"])
+            return True
+        except Exception:
+            log.exception("set %s: no other track for part %d", self.id, j)
+            self.say(
+                "error", where=f"replacing the track of part {j}", error=traceback.format_exc()
+            )
+            return False
 
     def publish(self) -> None:
         """The set file of the parts as they are now. Under the lock."""
@@ -782,13 +839,24 @@ def get_set(set_id: str, v: int | None = None, t: float | None = None) -> dict:
 
 
 @app.get("/api/sets/{set_id}/audio/{rev}/{name}")
-def audio(set_id: str, rev: int, name: str) -> FileResponse:
+def audio(set_id: str, rev: int, name: str, part: int | None = Query(None, ge=0)) -> Response:
+    """A segment, or with `part` its `SLICE_S` seconds number `part`: the same samples, so the page
+    plays a segment while the rest of it is still on the way. The audio of an address never changes."""
     if not (name.isdigit() or name == "solo"):
         raise HTTPException(404, "no such segment")
     file = ROOT / live(set_id).id / f"r{rev}" / f"{name}.flac"
     if not file.exists():
         raise HTTPException(404, "no such segment")
-    return FileResponse(file, media_type="audio/flac")
+    if part is None:
+        return FileResponse(file, media_type="audio/flac", headers=KEEP)
+    with sf.SoundFile(file) as f:
+        if part * SLICE_S * f.samplerate >= f.frames:
+            raise HTTPException(404, "no such segment")
+        f.seek(part * SLICE_S * f.samplerate)
+        # the mixer writes 16 bits (`sf.write` in segments.py), so 16 bits read and written lose nothing
+        samples, out = f.read(SLICE_S * f.samplerate, dtype="int16"), io.BytesIO()
+        sf.write(out, samples, f.samplerate, format="FLAC", subtype="PCM_16")
+    return Response(out.getvalue(), media_type="audio/flac", headers=KEEP)
 
 
 def change(one: Live, t: float, replan, shorten: bool = True, asked: str = "") -> dict:

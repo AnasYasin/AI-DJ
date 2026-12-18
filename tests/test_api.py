@@ -78,6 +78,7 @@ class Fake:
     def __init__(self, request=None, args=None, summary=""):
         self.id, self.summary, self.stopped = uuid.uuid4().hex[:12], summary, False
         self.seen, self.wake, self.over = time.monotonic(), threading.Event(), None
+        self.status = "rendering"
         (app.ROOT / self.id).mkdir(parents=True)
         (app.ROOT / self.id / "0.flac").write_bytes(b"audio")
 
@@ -268,3 +269,85 @@ def test_the_server_stretches_fast_and_importing_it_changes_nothing(monkeypatch)
     assert "-3" in app.audio_mixer.STRETCH_ENGINE_ARGS
     app.fast_stretch()
     assert "-2" in app.audio_mixer.STRETCH_ENGINE_ARGS and app.audio_mixer.STRETCH_HEADROOM == 0.25
+
+
+def test_the_slices_of_a_segment_are_its_samples_and_the_browser_may_keep_them(page):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    one = start(page).json()["id"]
+    folder = app.ROOT / one / "r0"
+    folder.mkdir(parents=True, exist_ok=True)
+    whole = (np.random.default_rng(0).uniform(-0.5, 0.5, (int(app.SLICE_S * 2.5 * SR), 2))).astype(
+        "float32"
+    )
+    sf.write(str(folder / "0.flac"), whole, SR)
+    written = sf.read(str(folder / "0.flac"), dtype="int16")[0]
+    got = [page.get(f"/api/sets/{one}/audio/0/0?part={i}") for i in range(4)]
+    assert [r.status_code for r in got] == [200, 200, 200, 404]
+    assert "immutable" in got[0].headers["cache-control"]
+    joined = np.concatenate([sf.read(io.BytesIO(r.content), dtype="int16")[0] for r in got[:3]])
+    assert np.array_equal(joined, written)
+
+
+def test_a_set_that_ended_in_an_error_gives_its_place_to_the_next_listener(page, monkeypatch):
+    monkeypatch.setattr(app, "SETS_AT_ONCE", 1)
+    one = start(page).json()["id"]
+    assert start(page).status_code == 503
+    app.SETS[one].status = "error"  # three failed sets kept two listeners out on 2026-12-18
+    assert start(page).status_code == 200
+
+
+def test_a_track_whose_beat_grid_and_tempo_disagree_is_not_offered(monkeypatch, tmp_path):
+    import pandas as pd
+
+    for name in ("fits", "half", "unmeasured"):
+        (tmp_path / f"{name}.m4a").write_bytes(b"audio")
+    rows = pd.DataFrame(
+        {
+            "track_id": ["a", "b", "c"], "artist": "x", "title": "y", "bpm": [170.0, 165.0, 128.0],
+            "key": "Am", "genre": "house", "source": "s", "source_ref": ["fits", "half", "unmeasured"],
+            "audio": "full",
+        }
+    )  # fmt: skip
+    bars = pd.DataFrame({"track_id": ["a", "b"], "bar_s": [240 / 166.7, 240 / 123.0]})
+    monkeypatch.setattr(app, "load_tracks", lambda **kw: rows.copy())
+    monkeypatch.setattr(app, "load_structure", lambda: bars)
+    monkeypatch.setattr(app, "HELD", {"s": (tmp_path, "")})
+    held = app.library.__wrapped__()["path"]
+    assert held.notna().to_dict() == {"a": True, "b": False, "c": False}
+
+
+def test_a_track_whose_part_does_not_render_leaves_the_set_for_another(monkeypatch, tmp_path):
+    """Anas, 2026-12-18: one track that fails does not end the set. Asked of `Live.replace`."""
+    tracks = [{"track_id": x, "title": x} for x in "abcd"]
+    one = SimpleNamespace(
+        id="s", bad=set(), changing=threading.Lock(), request=None, said=[], took=[],
+        plan={"tracks": tracks, "queued": ["c"]},
+    )  # fmt: skip
+    one.say = lambda event, **data: one.said.append(event)
+    one.adopt = lambda plan, now: one.took.append((plan, now))
+
+    def replan(plan, now, asked, planner, gone, grow):
+        assert "c" in gone and "c" not in plan["queued"] and not grow
+        return {"tracks": plan["tracks"][: now + 1] + [{"track_id": "e", "title": "e"}]}
+
+    monkeypatch.setattr(app, "resolve", lambda request: ({}, []))
+    monkeypatch.setattr(app, "gone", lambda: frozenset())
+    monkeypatch.setattr(app, "change_request", replan)
+    assert app.Live.replace(one, 2)  # part 2 brings in track c
+    ((plan, now),) = one.took
+    assert [t["track_id"] for t in plan["tracks"]] == ["a", "b", "e"] and now == 1
+    assert one.bad == {"c"} and one.said == ["track replaced"]
+    # the first track failed: the set is planned again without it
+    one.planned = lambda: one.said.append("planned") or True
+    assert app.Live.replace(one, 0) and one.bad == {"a", "c"} and one.said[-1] == "planned"
+    # no end to it is not a set: after `SWAPS` tracks the set ends in its error
+    one.bad |= {"x"}
+    assert len(one.bad) == app.SWAPS and not app.Live.replace(one, 1)
+    # and no other track in the pool ends it too
+    one.bad = set()
+    monkeypatch.setattr(app, "change_request", lambda *a, **k: 1 / 0)
+    assert not app.Live.replace(one, 1)

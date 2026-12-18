@@ -1555,6 +1555,17 @@ def _precise_bpm(info: dict, y: np.ndarray | None = None) -> float:
     is only good to one 23 ms frame and is kept for callers that have no audio.
     """
     hint = float(info["bpm"])
+    # DeepRhythm reads many drum and bass tracks at half tempo while the beat grid is right
+    # (GyIwMZMqURw: 84 against a grid of 166.7; about 950 of 12,153 tracks, 2026-12-18). The grid
+    # says which octave. A hint in the grid's octave is left as it is, so nothing else changes.
+    grid = np.diff(np.asarray(info["beats"], dtype=np.float64))
+    if len(grid) >= 15:
+        octave = 2.0 ** round(np.log2(60.0 / float(np.median(grid)) / hint))
+        if (
+            octave != 1
+            and abs(60.0 / float(np.median(grid)) / (hint * octave) - 1) <= TEMPO_MAX_DEVIATION
+        ):
+            hint *= octave
     if y is not None:
         measured = _measure_tempo(y, hint)
         if measured is not None and abs(measured - hint) / hint <= TEMPO_MAX_DEVIATION:
@@ -2117,7 +2128,9 @@ def _prepare_track(
         )
     if abs(eps) > 0.003:
         log.info("  grid phase calibration: %+.0f ms (%s)", eps * 1000, Path(path).stem[:30])
-        bars = bars + eps
+        # never before the file: a first bar at 0.0 with a grid 6 ms early gave a start of -264
+        # samples, which cuts from the end of the audio, and the mix was empty (2026-12-18)
+        bars = np.maximum(bars + eps, 0.0)
         beat_times = beat_times + eps
 
     return {
