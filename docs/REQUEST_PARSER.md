@@ -1,8 +1,8 @@
-# The request parser: a sentence to a set (2026-12-08)
+# The request parser and the chat (2026-12-17)
 
 A user types "a techno mix for a party". The system answers with one question or with what it is
 building, and then has the arguments of `make_mix`. Code: `src/intent/request.py`. Tests and the golden
-set: `tests/test_intent.py`, `tests/intent_golden.json`. No API endpoint and no web page exist yet.
+set: `tests/test_intent.py`, `tests/intent_golden.json`. The web app calls it (`docs/WEB_APP.md`).
 
 ```bash
 python -m src.intent.request                                # a chat in the terminal, prints the make_mix arguments
@@ -27,7 +27,7 @@ is split in two.
 | field | choices | what `resolve` does with it |
 |---|---|---|
 | `genre` | the 7 genres of the group table | selects the groups |
-| `djs` | names of the 95 profiled DJs | `dj=`, that DJ's style and tracks; genre, style and tempo are then the DJ's |
+| `djs` | names of the 95 profiled DJs, also by first or last name ("Amelie") | `dj=`, that DJ's style and tracks; genre, style and tempo are then the DJ's |
 | `energy` | low, medium, high, peak | `energy=` 0.15, 0.5, 0.8, 1.0, a place in the style's own energy band |
 | `shape` | level, build, rise_and_fall, wave, chill | `curve=` (level is none, rise_and_fall is the planner's `peak`) |
 | `transitions` | smooth, mixed, punchy | `style=` blend, auto, cut, where the genre has that group |
@@ -88,13 +88,53 @@ Not applied: a low temperature (Sonnet 5.5 rejects non-default sampling values, 
 source quote per field (the input is one sentence); an LLM judge (code can check closed lists); prompt
 caching and MLflow tracing (the prompt is about 1,200 tokens and no service runs yet).
 
+## The chat while a set plays (2026-12-14, `src/intent/live.py`)
+
+Design (Anas, 2026-12-14). While a set plays the chat talks: it answers, it reacts, it only replans on
+a clear request, and it may ask when a wish is not clear. My first version turned every question into
+a build, on the idea that a running set should not be stopped for one. The music does not stop for the
+chat, so that reason was wrong.
+
+`live_turn` gives the model the playing request and the facts of the set (`describe_set`: what plays,
+what comes next and how it is mixed in, the tracklist, minutes played and left) and gets one of three
+actions back:
+
+- **reply**: an answer or a remark. Nothing changes.
+- **ask**: one question with 2 to 4 answers to click, for a wish that does not say what ("change it").
+- **change**: the whole request after a clear wish. A relative word moves one step ("harder" is one
+  energy level up), a new genre or DJ replaces the old, "longer" adds 10 minutes.
+
+`respond` joins it to the planner: only a change whose request differs from the playing one reaches
+`src.models.replan.change_request` (`docs/WEB_APP.md`), with the tracks that fit what is left when
+the length changed.
+
+Limits in code, outside the model. A reply or a question always carries the playing request, whatever
+the model put there. A change that changes nothing is a reply. A second question in a row is said as
+a plain reply. Two invalid replies give a short apology and the set goes on. A change the planner
+cannot serve comes back as a reply that says why. The field rules and the lists of genres and DJs are
+cut out of the parser's own prompt, so the two cannot drift apart. The transition types reach the
+model in plain words ("a blend that takes the bass out for a few bars"), never as our names
+("tension"): the first replies said "I'll mix it in with a tension".
+
+"Faster" and "slower" come back as `tempo_step` (+1 or -1) and move the set's tempo 6 % after the playing track. The model is
+told to name no number.
+
+It knows one thing about its maker. Asked who made the app, it says Anas did and links the GitHub repository. Nothing
+else about Anas is in the prompt (2026-12-17).
+
+Golden set, `tests/live_golden.json` (version 4, 58 cases, 32 for tuning and 26 held out). Sonnet 5.5, 2026-12-17: 31 of 32 and 26
+of 26. The miss is "20 more minutes". "Shorter" missed in the run before. `pytest tests/test_live.py -m api` runs the held-out part. The
+tests of the code limits run in CI with a stand-in for the model.
+
+The prompts hold no measured number since 2026-12-17 (Anas: the style table must not be exposed). They name the genres and the
+DJs, and `resolve` has the numbers. Without the table the golden sets were as good or better, one run:
+requests 27 of 27 and 32 of 32 held out, chat 31 of 32 and 26 of 26.
+
 ## Open
 
-1. The API endpoint and the page. `next_turn` and `resolve` are the two calls it needs.
-2. A named track in the request ("start with X"), the surprise knob and club or radio from Step 9 of
+1. A named track in the request ("start with X"), the surprise knob and club or radio from Step 9 of
    `docs/PLAN.md` are not in the schema.
-3. `tempo` cuts the genre's range in halves and drops the transitions word, with a note to the user.
+2. `tempo` cuts the genre's range in halves and drops the transitions word, with a note to the user.
    Thirds, or a word per group, if the ear wants a finer step.
-4. No set rendered from a sentence has been heard. A first one was started on 2026-12-08 and stopped
-   (Anas: test the LLM layer, not the mixer).
-5. Cases written by other people, and several runs per model, before the score is trusted further.
+3. "Hard" should give peak energy.
+4. Cases written by other people, and several runs per model, before the score is trusted further.

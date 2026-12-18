@@ -21,11 +21,14 @@ from src.audio.audio_mixer import (
     STRETCHABLE,
     _analyse_body,
     _apply_recipe,
+    _band_level,
     _bands,
     _choose_window,
     _env,
     _lead_envelopes,
     _level_db,
+    _loudness_by_parts,
+    _once,
     _precise_bpm,
     _sweep_cutoffs,
     _swept_filter,
@@ -971,7 +974,7 @@ def test_stretch_uses_the_r3_engine(monkeypatch):
 
     monkeypatch.setattr(pyrubberband, "time_stretch", fake)
     monkeypatch.setattr(audio_mixer.shutil, "which", lambda name: "/usr/bin/rubberband")
-    audio_mixer._stretch(np.zeros((SR, 2), dtype=np.float32), 0.97)
+    audio_mixer._stretch(np.zeros((SR, 2), dtype=np.float32), 0.97, use_cache=False)
     assert "-3" in seen["rbargs"], "the R3 flag must reach the rubberband CLI"
 
 
@@ -1083,6 +1086,27 @@ def test_limiter_holds_true_peak_under_the_ceiling():
     y, stats = _true_peak_limiter(x)
     assert _true_peak_db(y) <= LIMIT_CEILING_DB + 0.1, _true_peak_db(y)
     assert stats["max_reduction_db"] > 3
+
+
+def test_the_limiter_by_parts_gives_the_same_samples_as_the_whole_mix_at_once(monkeypatch):
+    import src.audio.audio_mixer as mixer
+
+    rng = np.random.default_rng(0)
+    noise = rng.standard_normal((8 * SR, 2)).astype(np.float32)
+    peaks = noise * 0.05  # single peaks on the edges the new code cuts the mix at
+    for at in (0, 511, 512, (1 << 17) - 1, 1 << 17, len(noise) - 1):
+        peaks[at, at % 2] = 1.8
+    step = noise * 0.05  # a quiet track into a loud one
+    step[len(step) // 2 :] = noise[len(step) // 2 :] * 0.9
+    between = (
+        np.sin(np.pi / 2 * np.arange(SR) + np.pi / 4)[:, None].repeat(2, 1) * 1.2
+    )  # peaks between samples only
+    for x in (noise * 0.02, noise * 0.6, peaks, step, step[:, 0], between.astype(np.float32)):
+        monkeypatch.setattr(mixer, "FAST_LIMITER", False)
+        old, old_stats = mixer._true_peak_limiter(x)
+        monkeypatch.setattr(mixer, "FAST_LIMITER", True)
+        new, new_stats = mixer._true_peak_limiter(x)
+        assert np.array_equal(old, new) and old_stats == new_stats
 
 
 def test_limiter_leaves_quiet_material_alone():
@@ -1673,6 +1697,25 @@ def test_tension_recipe_leaves_the_planned_bars_without_bass():
     )  # a short overlap still starts with bass
 
 
+def test_the_opener_of_a_planned_set_goes_into_its_first_transition_early():
+    from src.audio.audio_mixer import OPENER_PLAY_MIN, _choose_planned_window, _planned_slot
+
+    seam = {"type": "centre swap", "play_min": 5.0, "overlap_low": 30, "overlap_high": 34,
+            "enters_low": 0, "enters_high": 8, "bars_left": 9}  # fmt: skip
+    bar = 240 / 126
+    alone = int(OPENER_PLAY_MIN * 60 / bar) // 8 * 8  # 56 bars, 1:47 at 126 BPM
+    _, opener = _planned_slot(0, [seam, seam], [0.5, 0.5, 0.5], bar, 8)
+    _, second = _planned_slot(1, [seam, seam], [0.5, 0.5, 0.5], bar, 8)
+    assert opener["max_bars"] == alone and second["max_bars"] is None
+    # a set of one track has no first transition to bring forward
+    assert _planned_slot(0, [], [0.5], bar, 8)[1]["max_bars"] is None
+    start, end = _choose_planned_window(_boundary_info(), 48, 16, 8, opener)
+    free = _choose_planned_window(_boundary_info(), 48, 16, 8, opener | {"max_bars": None})
+    # the window ends where the transition out starts: within two minutes of the cue-in
+    assert (end - start) * bar <= OPENER_PLAY_MIN * 60 and end - start >= 24
+    assert free[1] - free[0] > 100  # without the cap this track plays to its own end
+
+
 def test_a_planned_start_moves_the_window_towards_it():
     from src.audio.audio_mixer import _choose_planned_window
 
@@ -1745,3 +1788,78 @@ def test_the_mixer_without_a_plan_keeps_its_legacy_seam_decision(monkeypatch):
     # the window search without a plan knows nothing of a plan: that lives in its own function
     assert "planned" not in inspect.getsource(audio_mixer._choose_window)
     assert "start_range" not in inspect.signature(audio_mixer._choose_window).parameters
+
+
+def test_a_planned_overlap_goes_to_the_nearest_phrase_the_tracks_have_room_for():
+    from src.audio.audio_mixer import _near_phrases
+
+    assert _near_phrases(23, 8, 40) == 24  # was rounded down to 16
+    assert _near_phrases(19, 8, 40) == 16
+    assert _near_phrases(23, 8, 20) == 16  # 24 bars are not there
+    assert _near_phrases(3, 8, 40) == 3  # under one phrase: whole bars
+
+
+def test_the_loudness_by_parts_is_pyloudnorms_number():
+    import pyloudnorm as pyln
+
+    rng = np.random.default_rng(0)
+    for seconds in (1.0, 1.37, 7.3, 12.5):  # parts of 3 s: shorter than one, uneven, several
+        y = rng.normal(0, 0.1, (int(seconds * SR), 2)).astype(np.float32)
+        y[: len(y) // 3] *= 0.001  # a quiet start, which the gates leave out
+        y[:, 1] *= 0.5
+        whole = pyln.Meter(SR).integrated_loudness(y.astype(np.float64))
+        assert abs(_loudness_by_parts(y, SR, chunk_s=3) - whole) < 1e-9
+    silent = np.zeros((2 * SR, 2), dtype=np.float32)
+    assert _loudness_by_parts(silent, SR) == float("-inf")
+
+
+def test_the_band_level_by_parts_is_the_whole_spectrums():
+    import librosa
+
+    y = np.random.default_rng(1).normal(0, 0.1, 30 * SR + 77).astype(np.float32)  # 5,168 frames
+    f = librosa.fft_frequencies(sr=SR, n_fft=2048)
+    S = np.abs(librosa.stft(y, n_fft=2048, hop_length=256))
+    whole = S[(f >= 30) & (f < 130)].sum(axis=0)
+    assert np.allclose(_band_level(y, 256, 30, 130), whole, rtol=1e-5)
+
+
+def test_a_track_is_measured_once_until_something_it_depends_on_changes(tmp_path):
+    f, calls = tmp_path / "a.flac", []
+    f.write_bytes(b"one")
+    level = lambda *more: _once("level", f, more, lambda: calls.append(more) or len(calls))  # noqa: E731
+    assert level(1.02, 8, 96) == level(1.02, 8, 96) == 1  # its second part
+    assert level(1.02, 8, 64) == 2  # a change made it shorter
+    assert level(0.98, 8, 96) == 3  # another tempo
+    f.write_bytes(b"another file")
+    assert level(1.02, 8, 96) == 4
+    assert level(1.02, 8, 96) == 4 and len(calls) == 4
+
+
+def test_the_stretch_cache_deletes_what_was_not_used_for_longest(tmp_path, monkeypatch):
+    import os
+
+    import src.audio.audio_mixer as mixer
+
+    monkeypatch.setattr(mixer, "STRETCH_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(mixer, "STRETCH_CACHE_GB", 3000 / 1e9)
+    monkeypatch.setattr(mixer.shutil, "which", lambda name: "rubberband")
+    y = np.zeros((100, 2), dtype=np.float32)
+    mine = mixer._stretch_cache_path(y, 1.02)
+    np.save(mine, y)
+    size = mine.stat().st_size
+    for k, name in enumerate(("old", "middle", "new")):
+        (tmp_path / f"{name}.npy").write_bytes(b"0" * 900)
+        os.utime(tmp_path / f"{name}.npy", (1000 + k, 1000 + k))
+    os.utime(mine, (1, 1))  # the oldest of all, until it is read
+    assert np.array_equal(mixer._stretch(y, 1.02), y)
+    mixer._prune_stretch_cache()
+    left = {p.stem for p in tmp_path.iterdir()}
+    assert size + 1800 <= 3000 < size + 2700 and left == {mine.stem, "new", "middle"}
+
+
+def test_a_loud_track_of_a_live_set_comes_down_all_the_way():
+    from src.audio.audio_mixer import track_gain_db
+
+    assert track_gain_db(-6.5, -14.0, down_limit=False) == -7.5  # was -6: 1.5 dB over the rest
+    assert track_gain_db(-25.0, -14.0, down_limit=False) == 6.0, "turning up keeps its limit"
+    assert track_gain_db(-6.5, -14.0, down_limit=True) == -6.0, "a legacy render is as it was"

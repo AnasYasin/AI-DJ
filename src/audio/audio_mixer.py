@@ -37,6 +37,7 @@ Run:
 import argparse
 import json
 import logging
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -45,10 +46,25 @@ import tempfile
 import librosa
 import numpy as np
 from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
-from scipy.signal import butter, correlate, resample_poly, sosfiltfilt
+from scipy.signal import butter, correlate, lfilter, resample_poly, sosfiltfilt
 import soundfile as sf
 
+from src.audio import channels
+from src.audio.gimmicks import (
+    BASS_CUTS_A_SET,
+    ECHO_HIGHPASS_HZ,
+    MAX_MOVE_S,
+    add_echo,
+    plan_bass_cut,
+    plan_repeat,
+    plan_skip,
+    with_bass_cut,
+    with_fader_cut,
+    with_jump,
+)
+from src.audio.gimmicks import budget as gimmick_budget
 from src.audio.key_shift import camelot_distance
+from src.audio.room import both_sing, room_bars
 from src.data.audio_segmenter import segment
 from src.features.compatibility import compatibility, max_overlap_seconds
 from src.features.transition_labeler import (
@@ -474,6 +490,21 @@ def _whole_phrases(n_bars: int, phrase: int) -> int:
     return (n_bars // phrase) * phrase
 
 
+# Planned sets only, Anas 2026-12-15: overlaps a bit longer. Measured on a rendered house set: the
+# mixer wanted 23, 23, 30 and 20 bars and rendered 16, 16, 24 and 16, because the length was rounded
+# down to whole phrases and the outgoing track had 24 to 31 bars left after its exit. With this on,
+# the length goes to the nearest phrase and a window leaves room for the long end of its style's
+# overlap range. False brings back the lengths of before.
+LONGER_OVERLAPS = True
+
+
+def _near_phrases(n_bars: int, phrase: int, most: int) -> int:
+    """An overlap on the nearest whole phrase, or the next one down when that is more than the
+    `most` bars the two tracks have; below one phrase, whole bars."""
+    near = int(round(n_bars / phrase)) * phrase
+    return near if phrase <= near <= most else _whole_phrases(min(n_bars, most), phrase)
+
+
 def _snap_low_swap(spec, n_bars: int, grid: int):
     """
     Move a low-band swap onto a bar line and make it SWAP_BARS long.
@@ -610,6 +641,11 @@ def load_audio(path: str | Path) -> np.ndarray:
 # about 40% more stretch time. The tool's own manual says R3 "almost always
 # produces better results".
 STRETCH_ENGINE_ARGS = {"-3": ""}
+# The level a track goes into the stretcher at. It starts over with the volume down whenever its
+# output clips, and on most masters it does: 1 to 7 restarts a minute of a track, 2 to 4 times the
+# CPU (2026-12-17). At 0.25, and back after, neither engine did. 1.0 here so `make_mix` renders as
+# it did; the app sets 0.25.
+STRETCH_HEADROOM = 1.0
 
 # How far a record may be stretched. DJs pitch ±6% at the outside; a planned
 # set stays near 3% because the planner's BPM range is what the user asked for.
@@ -655,6 +691,27 @@ def _stretch_cache_path(y: np.ndarray, rate: float) -> Path:
     return STRETCH_CACHE_DIR / f"{h.hexdigest()[:20]}.npy"
 
 
+# A set reads its tracks back within minutes and needs about 1 GB; of 402 files at most 16 were read
+# by a later render (2026-12-17). Nothing was ever deleted before that, and it stood at 52 GB.
+STRETCH_CACHE_GB = 10.0
+
+
+def _prune_stretch_cache() -> None:
+    """Delete the stretched tracks unused for longest until the rest fits `STRETCH_CACHE_GB`."""
+    files = []
+    for p in STRETCH_CACHE_DIR.glob("*.npy"):
+        try:
+            st = p.stat()
+        except OSError:  # another render deleted it
+            continue
+        files.append((st.st_mtime, st.st_size, p))
+    room = STRETCH_CACHE_GB * 1e9
+    for _, size, p in sorted(files, reverse=True):  # the last used first
+        room -= size
+        if room < 0:
+            p.unlink(missing_ok=True)
+
+
 def _stretch(y: np.ndarray, rate: float, use_cache: bool = True) -> np.ndarray:
     """
     Time-stretch to the mix tempo. rubberband preserves transients; the librosa
@@ -669,6 +726,7 @@ def _stretch(y: np.ndarray, rate: float, use_cache: bool = True) -> np.ndarray:
         cache = _stretch_cache_path(y, rate) if use_cache else None
         if cache is not None and cache.exists():
             try:
+                os.utime(cache)  # used now: the last to be deleted
                 return np.load(cache)
             except (OSError, ValueError):
                 log.warning("discarding unreadable stretch cache %s", cache.name)
@@ -682,6 +740,7 @@ def _stretch(y: np.ndarray, rate: float, use_cache: bool = True) -> np.ndarray:
             tmp = cache.with_suffix(".tmp.npy")
             np.save(tmp, out)
             tmp.replace(cache)
+            _prune_stretch_cache()
         return out
     log.warning(
         "rubberband CLI not found — falling back to the librosa phase vocoder, "
@@ -935,6 +994,47 @@ MIX_TARGET_LUFS = -14.0  # streaming-normal; leaves headroom for the true peak
 MAX_TRACK_GAIN_DB = 6.0  # beyond this a track is simply mastered differently
 
 
+LOUDNESS_BY_PARTS = True  # False = pyloudnorm on the whole audio at once, as until 2026-12-17
+
+
+def _loudness_by_parts(y: np.ndarray, sr: int, chunk_s: int = 30) -> float:
+    """pyloudnorm's `Meter.integrated_loudness`, the same number within 1e-12 dB, without its two
+    double-precision copies of the whole audio: `chunk_s` seconds of one channel at a time, the
+    filters' state carried over."""
+    import pyloudnorm as pyln
+
+    meter, y = pyln.Meter(sr), y if y.ndim == 2 else y[:, None]
+    (n, channels), block, step = y.shape, meter.block_size, 1.0 - meter.overlap
+    count = int(np.round((n / sr - block) / (block * step)) + 1)
+    edges = [
+        (int(block * (j * step) * sr), int(block * (j * step + 1) * sr)) for j in range(count)
+    ]
+    z = np.zeros((channels, count))
+    for c in range(channels):
+        state = [np.zeros(max(len(f.a), len(f.b)) - 1) for f in meter._filters.values()]
+        kept, first, j = np.empty(0), 0, 0  # filtered audio from sample `first` on
+        for s in range(0, n, chunk_s * sr):
+            x = y[s : s + chunk_s * sr, c].astype(np.float64)
+            end = s + len(x)
+            for k, f in enumerate(meter._filters.values()):
+                x, state[k] = lfilter(f.b, f.a, x, zi=state[k])
+                x = f.passband_gain * x
+            kept = np.concatenate([kept, x])
+            while j < count and (edges[j][1] <= end or end == n):
+                a, b = edges[j]
+                z[c, j] = (1.0 / (block * sr)) * np.sum(np.square(kept[a - first : b - first]))
+                j += 1
+            if j < count:
+                kept, first = kept[edges[j][0] - first :], edges[j][0]
+    with np.errstate(divide="ignore"):
+        level = -0.691 + 10.0 * np.log10(z.sum(0))
+        if not (level >= -70.0).any():
+            return float("-inf")
+        gate = -0.691 + 10.0 * np.log10(z[:, level >= -70.0].mean(1).sum()) - 10.0
+        loud = (level > gate) & (level > -70.0)
+        return float(-0.691 + 10.0 * np.log10(z[:, loud].mean(1).sum()))
+
+
 def _loudness(y: np.ndarray, sr: int = SR) -> float:
     """Integrated loudness (LUFS). Returns nan when the signal is too short/quiet."""
     try:
@@ -944,7 +1044,11 @@ def _loudness(y: np.ndarray, sr: int = SR) -> float:
             return float("nan")
         # pyloudnorm takes (samples, channels) and applies the ITU channel
         # weighting itself, so stereo is measured properly rather than summed.
-        val = float(pyln.Meter(sr).integrated_loudness(np.asarray(y, dtype=np.float64)))
+        val = (
+            _loudness_by_parts(y, sr)
+            if LOUDNESS_BY_PARTS
+            else float(pyln.Meter(sr).integrated_loudness(np.asarray(y, dtype=np.float64)))
+        )
         return val if np.isfinite(val) else float("nan")
     except Exception as e:
         log.warning("loudness measurement failed (%s) — falling back to RMS", e)
@@ -988,6 +1092,63 @@ def _true_peak_per_sample(x: np.ndarray) -> np.ndarray:
     return out
 
 
+FAST_LIMITER = True  # False runs the limiter over the whole mix at once, as before 2026-12-17
+
+
+def _phase_gain() -> float:
+    """How far the 4x oversampling can lift a peak above the samples around it, at most: the
+    largest sum of absolute filter weights over its phases. It reaches under 64 samples."""
+    n = LIMIT_OVERSAMPLE
+    impulse = np.zeros(65)
+    impulse[32] = 1.0
+    h = np.abs(resample_poly(impulse, n, 1))
+    return float(max(h[p::n].sum() for p in range(n)))
+
+
+def _limiter_by_parts(x: np.ndarray, ceiling: float, a: int, r: int) -> tuple[np.ndarray, dict]:
+    """`_true_peak_limiter` one stretch of the mix at a time, with the same result. A stretch no
+    peak of which can reach the ceiling is passed through, and the 4x oversampling is done only
+    around samples loud enough to pass the ceiling between two samples. The release looks back
+    `6 * r` samples and the attack `a` ahead, so each stretch is worked out with that much on
+    both sides."""
+    lift = _phase_gain()
+    n, y = len(x), x.copy()
+    level = np.abs(x).max(axis=1) if x.ndim == 2 else np.abs(x)
+    block = 512
+    tops = np.array([level[i : i + block].max() for i in range(0, n, block)])
+    near = np.maximum.reduce([tops, np.r_[tops[1:], 0], np.r_[0, tops[:-1]]])
+    g_req = np.ones(n, dtype=np.float32)
+    loud = np.flatnonzero(np.diff(np.r_[False, near * lift > ceiling, False].astype(int)))
+    for s, e in zip(loud[::2] * block, loud[1::2] * block):
+        e = min(e, n)
+        for c in range(s, e, _LIMIT_CHUNK):
+            d = min(c + _LIMIT_CHUNK, e)
+            lo, hi = max(c - 64, 0), min(d + 64, n)
+            g_req[c:d] = np.minimum(
+                1.0, ceiling / np.maximum(_true_peak_per_sample(x[lo:hi])[c - lo : d - lo], 1e-9)
+            )
+    most, reduced = 0.0, 0
+    lags = np.unique(np.round(np.geomspace(1, 6 * r, 48)).astype(int))
+    back, ahead, step = 6 * r + 2 * a, 2 * a, 1 << 17
+    for s in range(0, n, step):
+        e = min(s + step, n)
+        lo, hi = max(s - back, 0), min(e + ahead, n)
+        g = g_req[lo:hi]
+        if g.min() >= 1.0:
+            continue
+        g_min = minimum_filter1d(g.astype(np.float64), size=a, origin=-(a // 2), mode="nearest")
+        g_att = uniform_filter1d(g_min, size=a, origin=(a - 1) // 2, mode="nearest")
+        red = -20 * np.log10(np.maximum(g_att, 1e-6))
+        out = red.copy()
+        for k in lags[lags < len(red)]:
+            np.maximum(out[k:], red[:-k] * np.exp(-k / r), out=out[k:])
+        out = out[s - lo : e - lo]
+        gain = (10 ** (-out / 20)).astype(np.float32)
+        y[s:e] = x[s:e] * (gain[:, None] if x.ndim == 2 else gain)
+        most, reduced = max(most, float(out.max())), reduced + int(np.sum(out > 0.05))
+    return y, {"max_reduction_db": round(most, 2), "reduced_pct": round(100 * reduced / n, 2)}
+
+
 def _true_peak_limiter(
     x: np.ndarray,
     ceiling_db: float = LIMIT_CEILING_DB,
@@ -1004,6 +1165,10 @@ def _true_peak_limiter(
     computed as a max over lagged copies (vectorised, no per-sample loop).
     """
     ceiling = 10 ** (ceiling_db / 20)
+    if FAST_LIMITER:
+        return _limiter_by_parts(
+            x, ceiling, max(int(attack_s * SR), 2), max(int(release_s * SR), 1)
+        )
     pk = _true_peak_per_sample(x)
     g_req = np.minimum(1.0, ceiling / np.maximum(pk, 1e-9)).astype(np.float64)
     if g_req.min() >= 1.0 - 1e-6:
@@ -1211,6 +1376,9 @@ def _choose_planned_window(
 
     `planned` is what the style says about this slot:
       start_range   the bars the style starts tracks between, None for the opener
+      max_bars      the most bars from the cue-in to where the transition out starts, or None
+      min_end       the first bar the window may end on, or None: a track that is already playing
+                    and whose next track changed cannot leave before the listener is there
       enters_by     the transition type that brings the track in
       leaves_by     None for the last track, else {type, bars_left, overlap, calm_ok}: how it goes
                     out, how many bars the style's DJs leave after a track is last heard, the
@@ -1248,12 +1416,16 @@ def _choose_planned_window(
     leave = planned.get("leaves_by")
     left = leave.get("bars_left") if leave else None
 
+    min_end = planned.get("min_end") or 0
+
     def end_target(start: int) -> float:
         if left is None:
-            return start + target_bars
-        target = n - 1 - left - leave["overlap"]
+            return max(start + target_bars, min_end)
+        target = max(n - 1 - left - leave["overlap"], min_end)
         if target - start < MIN_BODY_BARS:  # a long overlap on a short track: keep room for it
             target = max(n - 1 - leave["overlap"], start + MIN_BODY_BARS)
+        if planned.get("max_bars"):  # the opener: its transition out starts early
+            target = min(target, start + planned["max_bars"])
         return target
 
     ends = lines
@@ -1263,7 +1435,10 @@ def _choose_planned_window(
         (s, e)
         for s in starts
         for e in ends
-        if e - s >= MIN_BODY_BARS and abs(e - end_target(s)) <= LENGTH_FLEX_BARS
+        if e - s >= MIN_BODY_BARS
+        and abs(e - end_target(s)) <= LENGTH_FLEX_BARS
+        and e - s <= (planned.get("max_bars") or n)
+        and e >= min_end
     ]
     if not windows:  # a short track: from the first start to the last line it can end on
         s = starts[0]
@@ -1323,6 +1498,15 @@ PHRASE_BARS = 8  # windows snap to 8-bar phrases
 TEMPO_WINDOW_S = 180.0  # middle of the track: enough bars for 0.01 BPM, skips intro/outro
 TEMPO_SEARCH = 0.06  # search ±6% around the DeepRhythm hint; the next bar-multiple is 25% away
 TEMPO_MAX_DEVIATION = 0.08  # further than this from the hint is a tracking failure
+
+
+def track_gain_db(level_db: float, target_db: float, down_limit: bool) -> float:
+    """How far a track is turned up or down to play at the target. Only turning up has a limit: it
+    lifts noise and peaks. Until 2026-12-17 turning down had it too, and a third of the techno
+    library, mastered louder than -8 LUFS, played up to 3 dB over the rest of a live set at -14.
+    `down_limit` keeps that for a set matched to its own median (LEGACY)."""
+    gain = target_db - level_db
+    return float(np.clip(gain, -MAX_TRACK_GAIN_DB if down_limit else None, MAX_TRACK_GAIN_DB))
 
 
 def _measure_tempo(y: np.ndarray, bpm_hint: float) -> float | None:
@@ -1385,6 +1569,19 @@ def _precise_bpm(info: dict, y: np.ndarray | None = None) -> float:
     return measured
 
 
+def _band_level(mono: np.ndarray, hop: int, lo: float, hi: float, n_fft: int = 2048) -> np.ndarray:
+    """The summed magnitude of the band `lo` to `hi` Hz per frame of `librosa.stft`, 4,096 frames at
+    a time: the spectrum of a whole 8-minute track is 1 GB, and a kick band is 5 of its 1,025 rows."""
+    f = librosa.fft_frequencies(sr=SR, n_fft=n_fft)
+    x, n, out = np.pad(mono, n_fft // 2), 1 + len(mono) // hop, []
+    for a in range(0, n, 4096):
+        b = min(a + 4096, n)
+        part = x[a * hop : (b - 1) * hop + n_fft]
+        S = librosa.stft(part, n_fft=n_fft, hop_length=hop, center=False)
+        out.append(np.abs(S[(f >= lo) & (f < hi)]).sum(axis=0))
+    return np.concatenate(out)
+
+
 def _calibrate_grid_phase(y: np.ndarray, beat_times: np.ndarray, bpm: float) -> float:
     """
     Measure the track's grid phase error ε: median offset between ESTIMATED
@@ -1398,9 +1595,7 @@ def _calibrate_grid_phase(y: np.ndarray, beat_times: np.ndarray, bpm: float) -> 
     hop = 256
     beat = 60.0 / bpm
     half_win = int(beat / 4 * SR / hop)  # ±¼ beat search per beat
-    S = np.abs(librosa.stft(_to_mono(y), n_fft=2048, hop_length=hop))
-    f = librosa.fft_frequencies(sr=SR, n_fft=2048)
-    kick = S[(f >= 30) & (f < 130)].sum(axis=0)
+    kick = _band_level(_to_mono(y), hop, 30, 130)
     env = np.maximum(np.diff(kick, prepend=kick[:1]), 0.0)
 
     mid = beat_times[len(beat_times) // 4 : -len(beat_times) // 4]  # skip intro/outro
@@ -1612,6 +1807,15 @@ def calibrate_grid_phase_own(y: np.ndarray, beat_times: np.ndarray, bpm: float) 
     return 0.0 if got is None else got[0]
 
 
+def _kicks_late(t: dict, bar: int, bpm: float) -> float | None:
+    """Seconds the kicks sit after the bar lines in the 8 bars before `bar` and the 2 after it. None
+    without a readable pulse, or further off than a good grid can be: nothing to time a move on."""
+    b = np.asarray(t["bars"], dtype=np.float64)[max(bar - 8, 0) : bar + 3]
+    beats = np.concatenate([np.linspace(x, y, 4, endpoint=False) for x, y in zip(b, b[1:])])
+    got = grid_phase(t["audio"][int(b[0] * SR) : int(b[-1] * SR)], beats - b[0], bpm)
+    return got[0] if got and abs(got[0]) <= MAX_MOVE_S else None
+
+
 def seam_offset_from_grids(
     tail: np.ndarray,
     head: np.ndarray,
@@ -1820,6 +2024,33 @@ def measure_seam_offset(tail: np.ndarray, head: np.ndarray, bpm: float) -> float
     return seam_decision(tail, head, bpm)[0]
 
 
+# What was measured on a track, for as long as the program runs. A set rendered in parts prepares
+# every track twice, as the incoming one and as the outgoing one, and a change renders again.
+# ponytail: never emptied, a few hundred bytes a track; an LRU if a server runs for months.
+_MEASURED: dict = {}
+
+
+def _once(what: str, path: str | Path, more: tuple, measure):
+    """`measure()`, or what it gave the last time for the same file and `more`, everything else the
+    number depends on."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return measure()
+    key = (
+        what,
+        str(path),
+        st.st_size,
+        st.st_mtime_ns,
+        STRETCH_HEADROOM,
+        *STRETCH_ENGINE_ARGS,
+        *more,
+    )
+    if key not in _MEASURED:
+        _MEASURED[key] = measure()
+    return _MEASURED[key]
+
+
 def _prepare_track(
     path: str | Path,
     target_bpm: float,
@@ -1833,12 +2064,12 @@ def _prepare_track(
 ) -> dict:
     info = segment(path)
     y = load_audio(path)  # (samples, channels)
-    bpm = _precise_bpm(info, y)
+    bpm = _once("bpm", path, (), lambda: _precise_bpm(info, y))
     log.info("  %s: tempo %.2f BPM (DeepRhythm %.0f)", Path(path).stem[:30], bpm, info["bpm"])
     rate = target_bpm / bpm
     _check_stretch_rate(rate, Path(path).name)
-    y = _stretch(y, rate).astype(np.float32)
     bars = np.array(info["bars"], dtype=np.float64) / rate
+    y = (_stretch(y * STRETCH_HEADROOM, rate) / STRETCH_HEADROOM).astype(np.float32)
 
     if planned is None:  # LEGACY: the mixer without a plan
         cue_in_bar, cue_out_bar = _choose_window(
@@ -1872,13 +2103,18 @@ def _prepare_track(
             break
 
     body = y[int(bars[cue_in_bar] * SR) : int(bars[cue_out_bar] * SR)]
-    feats = _analyse_body(body if len(body) > SR * 20 else y)
+    feats = _once(
+        "body", path, (rate, cue_in_bar, cue_out_bar),
+        lambda: _analyse_body(body if len(body) > SR * 20 else y),
+    )  # fmt: skip
 
     beat_times = np.asarray(info["beats"], dtype=np.float64) / rate  # stretched
     if info.get("downbeat_source") == "beat_this" and SEAM_METHOD == "grid":
         eps = calibrate_grid_phase_own(y, beat_times, target_bpm)
     else:  # a librosa grid can be far off; keep the wide kick search for it
-        eps = _calibrate_grid_phase(y, beat_times, target_bpm)
+        eps = _once(
+            "phase", path, (rate,), lambda: _calibrate_grid_phase(y, beat_times, target_bpm)
+        )
     if abs(eps) > 0.003:
         log.info("  grid phase calibration: %+.0f ms (%s)", eps * 1000, Path(path).stem[:30])
         bars = bars + eps
@@ -1886,6 +2122,7 @@ def _prepare_track(
 
     return {
         "name": Path(path).stem,
+        "path": path,
         "audio": y,
         "bars": bars,
         "beat_times": beat_times,
@@ -1930,6 +2167,89 @@ def _last_track_end_bar(
 # ── Mix rendering ──────────────────────────────────────────────────────────────
 
 
+def _bar_after_jump(bar: int, jump: dict | None) -> int | None:
+    """Where bar `bar` of a track's file sits after its jump: the bars behind a repeat move back
+    by its length, the bars behind a skip move up, and a bar that was skipped is gone (None)."""
+    if not jump or bar < jump["at_bar"]:
+        return bar
+    if jump["kind"] == "repeat":
+        return bar + jump["bars"]
+    return bar - jump["bars"] if bar >= jump["at_bar"] + jump["bars"] else None
+
+
+def _set_grid(track_paths: list, genre: str | None, target_bpm: float | None, play_minutes):
+    """What the genre and the tracks fix before any track is prepared: (the genre's overlap bars
+    per type, the tail reserved after a window, the set tempo, seconds in a bar, bars in a phrase,
+    minutes a track plays, the same in bars). `render_mix` and the planner's gimmick placement
+    (`src.models.gimmick_plan`) both start here, so they choose the same windows."""
+    bars_table = GENRE_BARS.get(genre or "", DEFAULT_BARS)
+    bars_table = {
+        **bars_table,
+        "tension": bars_table["rise"],
+    }  # the default when no plan gives a length
+    # Tail reserved after each window so the next track has something to mix
+    # over. The transition type is not known yet, because it depends on features
+    # measured from the prepared tracks, so this has to be an estimate.
+    # Reserving the longest possible transition (a 64-bar melt) costs every
+    # track two minutes of playable window, which caps a 137-bar track at half
+    # the genre's play length. The typical transition is reserved instead, and
+    # the overlap clamp below shortens a long one when the tail runs out.
+    max_tail = int(np.median(list(bars_table.values())))
+
+    if target_bpm is None:
+        bpms = [segment(p)["bpm"] for p in track_paths]
+        target_bpm = float(np.median(bpms))
+        log.info("target BPM (median): %.1f  (tracks: %s)", target_bpm, bpms)
+
+    bar_dur_t = 4 * 60.0 / target_bpm
+    phrase = GENRE_PHRASE_BARS.get(genre or "", DEFAULT_PHRASE_BARS)
+    if play_minutes is None:
+        play_minutes = GENRE_PLAY_MINUTES.get(genre or "", DEFAULT_PLAY_MINUTES)
+        log.info("play length: %.2f min from genre %r", play_minutes, genre or "(none)")
+    target_bars = max(int(round(play_minutes * 60 / bar_dur_t / phrase)) * phrase, MIN_BODY_BARS)
+    return bars_table, max_tail, target_bpm, bar_dur_t, phrase, play_minutes, target_bars
+
+
+# The first transition of a planned set starts early: the opener plays alone this long at most
+# (Anas, 2026-12-15).
+OPENER_PLAY_MIN = 2.0
+
+
+def _planned_slot(i: int, seam_plan: list, slot_curve, bar_dur_t: float, phrase: int):
+    """(bars track i of a planned set should play, None for the opener; what its style says about
+    its slot, for `_choose_planned_window`). The seams either side of the track say how it comes in
+    and goes out. The opener plays `OPENER_PLAY_MIN` at most before the first transition starts
+    (`max_bars`)."""
+    came, goes = (
+        (seam_plan[i - 1] if i else None),
+        (seam_plan[i] if i < len(seam_plan) else None),
+    )
+    after = (goes["overlap_low"] + goes["overlap_high"]) / 2 if goes else 0
+    if goes and LONGER_OVERLAPS:  # room for the long end, on the phrase it will be rounded to
+        after = float(np.ceil(goes["overlap_high"] / phrase) * phrase)
+    want_bars = None
+    if came:  # the play time is first heard to last heard, so it holds the next overlap
+        heard = came["play_min"] * 60 / bar_dur_t
+        want_bars = max(_whole_phrases(int(heard - after), phrase), MIN_BODY_BARS)
+    alone = _whole_phrases(int(OPENER_PLAY_MIN * 60 / bar_dur_t), phrase)
+    planned = {
+        # A window ends where its transition out starts. Measured 2026-12-15 on the techno set's
+        # first two tracks: a window of 96 bars put the transition at 2:52, 90 bars in.
+        "max_bars": max(alone, MIN_BODY_BARS) if goes and not came else None,
+        "start_range": (came["enters_low"], came["enters_high"]) if came else None,
+        "enters_by": came["type"] if came else None,
+        "leaves_by": goes
+        and {
+            "type": goes["type"],
+            "bars_left": goes.get("bars_left"),
+            "overlap": after,
+            # a calm slot next, by the set's own curve: the blend may run without a beat
+            "calm_ok": bool(slot_curve) and slot_curve[i + 1] < STRUCTURE_LOW,
+        },
+    }
+    return want_bars, planned
+
+
 def render_mix(
     track_paths: list[str | Path],
     out_path: str | Path,
@@ -1945,8 +2265,24 @@ def render_mix(
     cue_overrides: list | None = None,
     seam_plan: list[dict] | None = None,
     slot_curve: list[float] | None = None,
+    gimmicks=None,
+    gimmick_plan: list[list[dict]] | None = None,
+    track_lufs: float | None = None,
+    levels: bool = True,
 ) -> dict:
     """
+    levels: measure the finished mix's loudness and true peak for the report. The app reads neither.
+    track_lufs: every track is matched to this level, where a set matches them to its own median,
+    and the finished mix is not normalised again. Two renders that share a track then give it the
+    same gain, which is what lets a set be rendered in segments (`src.audio.segments`).
+    gimmick_plan: per track, what the planner placed on it (`src.models.gimmick_plan`): dicts of
+    `kind` ("repeat", "skip", "bass_cut", "fader_cut"), `at_bar` and `bars`, in the bars of the track's own file;
+    a seam of the plan with `echo` set gets the echo. The mixer makes each one at the planned bar,
+    and still refuses a jump whose kicks do not line up and a bass cut with no bass to cut
+    (`gimmick_check` in the report). With it, `gimmicks` and the mixer's own budget are not used.
+    gimmicks: with a seam plan, the names of what a DJ does to a track while it plays, any of
+    "repeat", "skip", "bass_cut", "echo" (`src.audio.gimmicks`). None unless asked, so a set rendered
+    before 2026-12-14 renders the same.
     slot_curve: with a seam plan, the set's energy curve per track, 0 to 1. A slot under
     STRUCTURE_LOW is meant to be calm, and the blend into it may run with no kick from either track.
     seam_plan: one dict per seam from `src.models.set_plan.set_plan`, seam i joining tracks i
@@ -1992,34 +2328,15 @@ def render_mix(
                 "energies (the plan's `target_energy`) silently flatten the curve; "
                 "use `energy_target01` instead."
             )
-    bars_table = GENRE_BARS.get(genre or "", DEFAULT_BARS)
-    bars_table = {
-        **bars_table,
-        "tension": bars_table["rise"],
-    }  # the default when no plan gives a length
     if seam_plan is not None and len(seam_plan) != len(track_paths) - 1:
         raise ValueError(f"seam_plan has {len(seam_plan)} seams for {len(track_paths)} tracks")
-    # Tail reserved after each window so the next track has something to mix
-    # over. The transition type is not known yet, because it depends on features
-    # measured from the prepared tracks, so this has to be an estimate.
-    # Reserving the longest possible transition (a 64-bar melt) costs every
-    # track two minutes of playable window, which caps a 137-bar track at half
-    # the genre's play length. The typical transition is reserved instead, and
-    # the overlap clamp below shortens a long one when the tail runs out.
-    max_tail = int(np.median(list(bars_table.values())))
+    asked_minutes = play_minutes
+    bars_table, max_tail, target_bpm, bar_dur_t, phrase, play_minutes, target_bars = _set_grid(
+        track_paths, genre, target_bpm, play_minutes
+    )
 
-    if target_bpm is None:
-        bpms = [segment(p)["bpm"] for p in track_paths]
-        target_bpm = float(np.median(bpms))
-        log.info("target BPM (median): %.1f  (tracks: %s)", target_bpm, bpms)
-
-    bar_dur_t = 4 * 60.0 / target_bpm
-    phrase = GENRE_PHRASE_BARS.get(genre or "", DEFAULT_PHRASE_BARS)
-    if play_minutes is None:
-        play_minutes = GENRE_PLAY_MINUTES.get(genre or "", DEFAULT_PLAY_MINUTES)
-        log.info("play length: %.2f min from genre %r", play_minutes, genre or "(none)")
-    target_bars = max(int(round(play_minutes * 60 / bar_dur_t / phrase)) * phrase, MIN_BODY_BARS)
-
+    doing = frozenset(gimmicks or ())
+    gimmicks_left = gimmick_budget(genre, len(track_paths)) | {"bass_cut": BASS_CUTS_A_SET}
     tracks = []
     for i, p in enumerate(track_paths):
         et = energy_targets[i] if energy_targets else None
@@ -2027,30 +2344,113 @@ def render_mix(
         quiet_tail = structure_regime(next_et) == "low"
         cue = cue_overrides[i] if cue_overrides and i < len(cue_overrides) else None
         want_bars, planned = target_bars, None
-        if seam_plan:  # the seams either side of this track say how it comes in and goes out
-            came, goes = (
-                (seam_plan[i - 1] if i else None),
-                (seam_plan[i] if i < len(seam_plan) else None),
-            )
-            after = (goes["overlap_low"] + goes["overlap_high"]) / 2 if goes else 0
-            if came:  # the play time is first heard to last heard, so it holds the next overlap
-                heard = came["play_min"] * 60 / bar_dur_t
-                want_bars = max(_whole_phrases(int(heard - after), phrase), MIN_BODY_BARS)
-            planned = {
-                "start_range": (came["enters_low"], came["enters_high"]) if came else None,
-                "enters_by": came["type"] if came else None,
-                "leaves_by": goes
-                and {
-                    "type": goes["type"],
-                    "bars_left": goes.get("bars_left"),
-                    "overlap": after,
-                    # a calm slot next, by the set's own curve: the blend may run without a beat
-                    "calm_ok": bool(slot_curve) and slot_curve[i + 1] < STRUCTURE_LOW,
-                },
-            }
+        if seam_plan:
+            want, planned = _planned_slot(i, seam_plan, slot_curve, bar_dur_t, phrase)
+            want_bars = want or target_bars
+            if asked_minutes:  # a section of a set in tempo sections: its first track is no opener
+                planned = planned | {"max_bars": None}
         t = _prepare_track(
             p, target_bpm, max_tail, want_bars, et, phrase, quiet_tail, cue, planned
         )
+        mine = {g["kind"]: g for g in gimmick_plan[i]} if gimmick_plan is not None else None
+        if (doing or mine) and seam_plan is not None:  # [] is one track of a planned set
+            # What a DJ does to a track while it plays (src/audio/gimmicks.py). A track shorter than
+            # its style's play time repeats a part, a longer one skips a part, while the set's
+            # budget for each lasts. Never the opener, and never a skip on the last track, whose
+            # length the set's total decides.
+            in_overlap = int(np.ceil(seam_plan[i - 1]["overlap_high"])) if i else 0
+            short = want_bars - (t["cue_out_bar"] - t["cue_in_bar"]) if i else 0
+            where = (t["sections"], len(t["bars"]), t["cue_in_bar"], t["cue_out_bar"])
+            grid = (phrase, t["phrase_offset"], in_overlap, BEAT_SECTIONS)
+            kind = spot = None
+            if mine is not None:  # the planner placed it
+                jump = mine.get("repeat") or mine.get("skip")
+                if jump:
+                    kind, spot = jump["kind"], (jump["at_bar"], jump["bars"])
+            elif "repeat" in doing and gimmicks_left["repeat"] and short >= 8:
+                kind, spot = "repeat", plan_repeat(*where, short, *grid, t["bars"])
+            elif (
+                "skip" in doing
+                and gimmicks_left["skip"]
+                and -short >= 8
+                and i < len(track_paths) - 1
+            ):
+                kind, spot = "skip", plan_skip(*where, -short, *grid, MIN_BODY_BARS, t["bars"])
+            jumped = spot and with_jump(
+                t,
+                spot[0],
+                -spot[1] if kind == "repeat" else spot[1],
+                SR,
+                lambda x, y: measure_seam_offset(x, y, target_bpm),
+            )
+            if jumped:
+                t = jumped
+                gimmicks_left[kind] -= 1
+                log.info(
+                    "  %s: %+d bars against its play time, %s %d bars at bar %d (landing moved %+.1f ms, kicks %+.1f ms apart)",
+                    t["name"][:40], -short, kind, spot[1], spot[0], t["jump"]["moved_ms"], t["jump"]["offset_ms"],
+                )  # fmt: skip
+            elif kind:
+                why = "the kicks would not line up" if spot else "no spot"
+                log.info(
+                    "  %s: %+d bars against its play time, no %s (%s)",
+                    t["name"][:40],
+                    -short,
+                    kind,
+                    why,
+                )
+            if mine is not None:
+                # a planned bar is a bar of the file; after a jump the bars behind it have moved
+                at = planned_cut = mine.get("bass_cut")
+                at = at and _bar_after_jump(at["at_bar"], t.get("jump"))
+                at = (at, planned_cut["bars"]) if at is not None else None
+                t["gimmick_check"] = {
+                    k: "ok" if (t.get("jump") or {}).get("kind") == k else "not made"
+                    for k in mine
+                    if k != "bass_cut"
+                }
+            else:
+                at = (
+                    "bass_cut" in doing
+                    and gimmicks_left["bass_cut"]
+                    and not (tracks and "bass_cut" in tracks[-1])
+                    and plan_bass_cut(
+                        t["sections"],
+                        len(t["bars"]),
+                        t["cue_in_bar"],
+                        t["cue_out_bar"],
+                        in_overlap,
+                        phrase,
+                        t["bars"],
+                    )  # fmt: skip
+                )
+            if at or (mine and "bass_cut" in mine):
+                cut = at and with_bass_cut(t, *at, SR, _bands)
+                if cut:
+                    t = cut
+                    gimmicks_left["bass_cut"] -= 1
+                    log.info(
+                        "  %s: bass cut over %d bars before the drop at bar %d (the build-up's bass %+.1f dB against the drop's)",
+                        t["name"][:40], at[1], at[0] + at[1], t["bass_cut"]["bass_db"],
+                    )  # fmt: skip
+                elif at:
+                    log.info(
+                        "  %s: no bass cut at bar %d (the build-up has too little bass)",
+                        t["name"][:40],
+                        at[0],
+                    )
+                if mine and "bass_cut" in mine:
+                    t["gimmick_check"]["bass_cut"] = "ok" if cut else "not made"
+            if mine and "fader_cut" in mine:  # the fader drops on three beats of one bar
+                bar = _bar_after_jump(mine["fader_cut"]["at_bar"], t.get("jump"))
+                # a track a change made shorter: the bar may lie in its transition now
+                alone = bar is not None and t["cue_in_bar"] + in_overlap <= bar < t["cue_out_bar"]
+                late = _kicks_late(t, bar, target_bpm) if alone else None
+                if late is not None:
+                    style = mine["fader_cut"]["style"]
+                    t = with_fader_cut(t, bar, SR, style, late, lambda x: _fixed_filter(x, ECHO_HIGHPASS_HZ, "highpass"))  # fmt: skip
+                    log.info("  %s: fader cut (%s) on bar %d, kicks %+.0f ms from the bar line", t["name"][:40], style, bar, late * 1000)  # fmt: skip
+                t["gimmick_check"]["fader_cut"] = "ok" if late is not None else "not made"
         played_bars = t["cue_out_bar"] - t["cue_in_bar"]
         log.info(
             "  %s: %.0f→%.0f bpm, window bars %d–%d (%d bars, %.2f min vs %.2f target),"
@@ -2078,10 +2478,16 @@ def render_mix(
         body = t["audio"][
             int(t["bars"][t["cue_in_bar"]] * SR) : int(t["bars"][t["cue_out_bar"]] * SR)
         ]
-        t["level_db"] = _level_db(body if len(body) > SR else t["audio"])
+        done = tuple(str(t.get(k)) for k in ("jump", "bass_cut", "fader_cut"))
+        t["level_db"] = _once(
+            "level", t["path"], (t["rate"], t["cue_in_bar"], t["cue_out_bar"], done),
+            lambda: _level_db(body if len(body) > SR else t["audio"]),  # noqa: B023
+        )  # fmt: skip
     target_db = float(np.median([t["level_db"] for t in tracks]))
+    if track_lufs is not None:
+        target_db = float(track_lufs)
     for t in tracks:
-        gain_db = float(np.clip(target_db - t["level_db"], -MAX_TRACK_GAIN_DB, MAX_TRACK_GAIN_DB))
+        gain_db = track_gain_db(t["level_db"], target_db, down_limit=track_lufs is None)
         t["gain_db"] = round(gain_db, 2)
         t["audio"] = (t["audio"] * (10 ** (gain_db / 20))).astype(np.float32)
         log.info("  %s: %.1f LUFS → %+.1f dB", t["name"][:40], t["level_db"], gain_db)
@@ -2153,8 +2559,20 @@ def render_mix(
         # A planned set gives the range its style overlaps in, and the pair picks inside it: a
         # well-matched pair runs to the long end, a poor one stays at the short end. Before
         # 2026-11-23 the plan drew one length and the pair had no say (a 48-bar blend drifted 196 ms).
+        room = None
         if planned_bars:
-            want = int(round(float(np.clip(ceiling_bars, *planned_bars))))
+            # What the pair has room for is one more thing the length may follow: bars it can
+            # overlap before both sing (`src.audio.room`). It only ever lets a pair go longer,
+            # inside the style's range.
+            room = room_bars(
+                prev, cur, prev["cue_out_bar"], cur["cue_in_bar"], int(planned_bars[1]), phrase
+            )
+            want = int(round(float(np.clip(max(ceiling_bars, room), *planned_bars))))
+            without = int(round(float(np.clip(ceiling_bars, *planned_bars))))
+            log.info(
+                "  transition %d: room for %d bars, style range %.0f to %.0f: %d bars (%d without)",
+                i, room, *planned_bars, want, without,
+            )  # fmt: skip
         elif ttype in STRETCHABLE:
             want = min(ceiling_bars, int(n_bars * LONG_STRETCH))
         else:
@@ -2217,7 +2635,11 @@ def render_mix(
         avail_cur = (len(cur["audio"]) / SR - cur["bars"][in_bar]) - MIN_BODY_BARS * bar_dur
         n_bars = max(min(n_bars, int(avail_prev / bar_dur), int(avail_cur / bar_dur)), 2)
         if ttype != "slam":
-            n_bars = max(_whole_phrases(n_bars, phrase), 2)
+            if slot and LONGER_OVERLAPS:
+                most = min(int(avail_prev / bar_dur), int(avail_cur / bar_dur))
+                n_bars = max(_near_phrases(n_bars, phrase, most), 2)
+            else:
+                n_bars = max(_whole_phrases(n_bars, phrase), 2)
         if (
             force_bars is not None
         ):  # test hook: final say on the length, within the audio available
@@ -2404,9 +2826,67 @@ def render_mix(
         else:  # too short to hand over inside — straight crossfade
             a_vol, b_vol, a_mid, b_mid = recipe["A_vol"], recipe["B_vol"], None, None
             lead_swap = None
-        overlap = _apply_recipe(
-            tail, a_vol, a_bands, "out", a_mid, recipe.get("A_sweep")
-        ) + _apply_recipe(head, b_vol, b_bands, "in", b_mid, recipe.get("B_sweep"))
+        sweeps = recipe.get("A_sweep"), recipe.get("B_sweep")
+        channel_note = None
+        real = slot.get("moves") if slot and channels.REAL_MOVES else None
+        if real and ttype in channels.TYPES and not lands_on_drop and n_bars >= channels.MIN_BARS:
+            # Planned sets: each channel moves where a real DJ moved it (`src.audio.channels`).
+            low = {"a": a_bands["low"], "b": b_bands["low"]}
+            lead_cfg = LEAD[ttype] | {"support_db": channels.BED_DB}
+            if ttype in channels.SWAPS:
+                bass = [_bar_levels_db(_bands(x)[0], int(bar_dur * SR)) for x in (tail, head)]
+                at_ = channels.bass_line(real["bass"], *bass, half_phrase) / n_bars
+                low["a"] = _snap_low_swap(
+                    [(0, 1), (at_, 1), (at_, 0), (1, 0)], n_bars, half_phrase
+                )
+                low["b"] = _snap_low_swap(
+                    [(0, 0), (at_, 0), (at_, 1), (1, 1)], n_bars, half_phrase
+                )
+                # the lead goes over from the bass swap on
+                lead_cfg["handover"] = low["a"][1][0] + lead_cfg["swap_bars"] / n_bars / 2
+            a_vol, b_vol, _, _ = _lead_envelopes(n_bars, lead_cfg, half_phrase)
+            hand = round(a_vol[1][0] * n_bars)
+            if a_vol[2][0] < channels.A_HOLDS:
+                a_vol = [*a_vol[:3], (channels.A_HOLDS, a_vol[2][1]), a_vol[3]]
+            # Two tracks' mids are heard together unless both sing. Keys are not asked: real DJs keep
+            # them together for 84 % of the overlap in clashing keys, 83 % in fitting ones (998 and
+            # 681 transitions, 2026-12-17).
+            sing = both_sing(prev, cur, prev["cue_out_bar"], in_bar)
+            first, last = (max(int(real[k] * n_bars), 0) for k in ("mid_in", "mid_out"))
+            channel_note = "each on its own"
+            if sing is None or (genre or "").startswith("drum"):  # the voice head fails there
+                channel_note = "mids swapped: no voice line to go by"
+            elif sing[first:last].sum() > channels.MAX_BOTH_SING:
+                channel_note = "mids swapped: both sing"
+            apart = None if channel_note == "each on its own" else hand
+            a_bands, b_bands = channels.channel_bands(real, n_bars, half_phrase, apart)
+            a_bands["low"], b_bands["low"] = low["a"], low["b"]
+            a_mid = b_mid = None
+            if not real["sweep"]:
+                sweeps = None, None
+            swap_at = at + n_ov / SR * a_vol[1][0]
+            lead_swap = f"{int(swap_at // 60)}:{int(swap_at % 60):02d}"
+            log.info("  transition %d: channels as %s, %s", i, real["seam_id"], channel_note)
+        overlap = _apply_recipe(tail, a_vol, a_bands, "out", a_mid, sweeps[0]) + _apply_recipe(
+            head, b_vol, b_bands, "in", b_mid, sweeps[1]
+        )
+        echo = None
+        if (
+            (slot.get("echo") if gimmick_plan is not None and slot else "echo" in doing)
+            and slot
+            and ttype == "slam"
+        ):
+            # the track that leaves on a cut rings out: its last beat again, fading, without bass
+            overlap, n_echoes = add_echo(
+                overlap,
+                tail,
+                n_ov // 2,
+                int(round(60.0 / target_bpm * SR)),
+                lambda x: _fixed_filter(x, ECHO_HIGHPASS_HZ, "highpass"),
+            )
+            if n_echoes:
+                echo = {"at_s": round(at + n_ov // 2 / SR, 3), "beats": n_echoes}
+                log.info("  transition %d: echo, %d beats after the cut", i, n_echoes)
 
         end_bar = cur["cue_out_bar"]
         if total_minutes is not None and i == len(tracks) - 1:
@@ -2468,6 +2948,7 @@ def render_mix(
                 "overlap_gain_db": [round(gain_in_db, 1), round(gain_out_db, 1)],
                 "seam_windows_off": [windows_off, len(judged), len(window_offsets)],
                 "regime": regime,
+                "room_bars": room,
                 "lands_on_drop": lands_on_drop,
                 "tail_section": _section_at(prev["sections"], prev["cue_out_bar"]),
                 "head_section": _section_at(cur["sections"], in_bar),
@@ -2479,6 +2960,25 @@ def render_mix(
                 "end": f"{int((at + n_ov / SR) // 60)}:{int((at + n_ov / SR) % 60):02d}",
                 "at_s": round(at, 3),
                 "end_s": round(at + n_ov / SR, 3),
+                # For the set file (src/audio/set_file.py): the envelopes this overlap was rendered
+                # with, and where in the incoming track's stretched audio it starts.
+                "head_start_s": round(b0 / SR, 3),
+                # In samples, for a set rendered in segments (src/audio/segments.py): where the
+                # overlap ends in the mix, and where the incoming track's audio goes on from there.
+                "end_n": int(round(at * SR)) + n_ov,
+                "body_n": int(b0 + n_ov),
+                "echo": echo,
+                "channels": channel_note,
+                "moves": {
+                    "a_vol": a_vol,
+                    "b_vol": b_vol,
+                    "a_bands": a_bands,
+                    "b_bands": b_bands,
+                    "a_mid": a_mid,
+                    "b_mid": b_mid,
+                    "a_sweep": sweeps[0],
+                    "b_sweep": sweeps[1],
+                },
             }
         )
         log.info("  transition %d: %s (%d bars) at %s", i, ttype, n_bars, trans_report[-1]["at"])
@@ -2486,10 +2986,13 @@ def render_mix(
     # Normalise the finished mix to a fixed loudness, then back off if the
     # peak would clip. Peak-only normalisation let a dense mix and a sparse one
     # land at very different perceived volumes.
-    mix_db = _level_db(mix)
+    for t in tracks:  # everything that plays is in `mix`: the whole tracks are not needed again
+        del t["audio"]
+    tail = head = body = a_played = overlap = None  # they are views, which keep a track in memory
+    mix_db = _level_db(mix) if track_lufs is None else float("nan")
     if np.isfinite(mix_db):
         mix = mix * 10 ** ((MIX_TARGET_LUFS - mix_db) / 20)
-    mix, limiter = _true_peak_limiter(mix.astype(np.float32))
+    mix, limiter = _true_peak_limiter(mix.astype(np.float32, copy=False))
     if limiter["max_reduction_db"] > 0:
         log.info(
             "limiter: max %.1f dB reduction on %.1f%% of samples (ceiling %.0f dBTP)",
@@ -2532,12 +3035,34 @@ def render_mix(
         "target_bpm": target_bpm,
         "n_tracks": len(tracks),
         "channels": 1 if mix.ndim == 1 else mix.shape[1],
-        "lufs": round(_level_db(mix), 1),
+        "lufs": round(_level_db(mix), 1) if levels else None,
         "peak": round(float(np.abs(mix).max()), 3),
-        "true_peak_dbtp": round(float(20 * np.log10(_true_peak_per_sample(mix).max() + 1e-12)), 2),
+        "true_peak_dbtp": round(float(20 * np.log10(_true_peak_per_sample(mix).max() + 1e-12)), 2)
+        if levels
+        else None,
         "limiter": limiter,
         "curve": curve,
         "transitions": trans_report,
+        "tracks": [  # per track, for the set file: times are in the track's stretched audio
+            {
+                "name": t["name"],
+                "rate": round(float(t["rate"]), 6),
+                "gain_db": t["gain_db"],
+                "cue_in_bar": t["cue_in_bar"],
+                "cue_in_s": round(float(t["bars"][t["cue_in_bar"]]), 3),
+                "cue_in_n": int(t["bars"][t["cue_in_bar"]] * SR),
+                "downbeat_confidence": round(t["downbeat_confidence"], 2),
+                "sections": [
+                    [round(float(x["start"]), 2), x["label"]]
+                    for x in t.get("file_sections", t["sections"])
+                ],
+                "jump": t.get("jump"),
+                "bass_cut": t.get("bass_cut"),
+                "fader_cut": t.get("fader_cut"),
+                "gimmick_check": t.get("gimmick_check"),
+            }
+            for t in tracks
+        ],
     }
     log.info("mix rendered: %.1f min → %s", report["duration_s"] / 60, out_path)
     return report
@@ -2579,6 +3104,8 @@ def render_plan(
     if plan.get("seams") and not missing:  # a dropped track would shift every slot
         kwargs.setdefault("seam_plan", plan["seams"])
         kwargs.setdefault("slot_curve", [t.get("curve01", 0.5) for t in plan["tracks"]])
+        if any("gimmicks" in t for t in plan["tracks"]):  # placed by the planner
+            kwargs.setdefault("gimmick_plan", [t.get("gimmicks", []) for t in plan["tracks"]])
         # A planned set's windows follow the plan's start bars and play times on the mixer's default
         # energy target. The plan's slot energies say how loud a track is among its genre; read as
         # window targets they made the mixer prefer the calm part of every track (2026-11-23).

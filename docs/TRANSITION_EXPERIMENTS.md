@@ -2,7 +2,7 @@
 
 What decides the transition type a DJ uses between two records, measured on the seams the pipeline
 measured. Every test here, its numbers, how they were obtained, and what it means for the mixer. The
-mixer's rules are described in `CLAUDE.md`; the seam measurements in `docs/DATA_PIPELINE.md`.
+mixer's rules are described in `docs/SYSTEM_OVERVIEW.md`; the seam measurements in `docs/DATA_PIPELINE.md`.
 
 ## The labels
 
@@ -246,7 +246,7 @@ Open, in the order agreed or proposed.
    (`_layer_consensus`), measured on one seam.
 6. The opener and the closer follow no plan. A frozen test over genres, DJs and curves has not been run:
    only techno, house, melodic house and two named DJs were rendered, each after a change.
-7. The critic of TODO item 7. (The request from a prompt is built, `docs/REQUEST_PARSER.md`.)
+7. The critic of `docs/TODO.md`. (The request from a prompt is built, `docs/REQUEST_PARSER.md`.)
 8. Time alone before the next transition. `system_2026-12-01/fred_first_join_fixed.flac` starts its first
    three transitions at 1:24, 3:20 and 4:59, each 48 to 56 bars long, so two tracks are barely heard
    alone, and "Talk of the Town" then plays six minutes.
@@ -423,6 +423,32 @@ the 35 ear-test seams next to these tables.
 
 **Not answerable from this table.** Whether DJs enter on a phrase line. The cue times sit on a 2.5 s grid,
 which is more than one bar.
+
+## Channel by channel, 2026-12-17
+
+Anas: most transitions sounded like one track ending and the next coming up. The cause is in the recipes. Fade, melt and
+wave all swapped every channel inside 8 bars. Real house transitions bring the new track's channels in 10 to 24 bars
+apart, the mids early (about 10 % into the overlap) and the bass last on 63 %.
+
+**Built** (`src/audio/channels.py`, `real_moves` in `src/models/set_plan.py`). Every planned join takes the channel times of one
+real measured transition. It is looked for in the DJ, then the group, then the genre, among the 10 closest in length, and none is
+used twice in a set. The mixer moves mids, highs and bass at those times on the musical lines. The data says when a
+channel is heard and not how far the knob was turned, so the levels are ours and untuned. Cuts, drop landings and
+overlaps under 16 bars are as before. `REAL_MOVES = False` brings the old recipes back.
+
+This copies the timing of a real transition onto other tracks. On 2026-11-18 Anas had ruled out copying a whole transition,
+and on 2026-12-17 he said yes to this one.
+
+Found while building it:
+
+- A rule against overlapping mids in clashing keys was dropped. Real DJs keep both mids for 84 % of the overlap in clashing
+  keys and 83 % in fitting ones.
+- A copied bass swap can fall where the new track has no bass yet, which left a 9.1 dB hole. The swap now goes to the
+  nearest musical line with bass in the next 8 bars. The largest hole is 2.2 dB, against 2.1 the old way.
+- Mids swap at one bar when both tracks sing, when a voice line is missing, and in drum and bass.
+
+Checked on one six-track house set by numbers, and a legacy render is unchanged sample for sample. **Anas has not said how it
+sounds.** Beats drift about 52 ms in one transition of that set, in the old and the new way.
 
 ## Rerun
 

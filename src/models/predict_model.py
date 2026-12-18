@@ -166,6 +166,37 @@ def _load_pool(
     }
 
 
+# An asked energy is a ceiling as well as a floor. Measured 2026-12-16 on a live house set: with
+# the floor alone the tracks to come sat at 0.25 to 0.28 energy whether the listener asked for
+# medium, high or calmer, because the upbeat tracks stayed allowed and the planner kept picking
+# them. False brings back the floor alone.
+ENERGY_CEILING = True
+
+
+# Anas, 2026-12-16: one step up was "a bit noticeable", the set barely got more upbeat. Inside the
+# styles' own band the four levels overlapped (house: medium 0.48 to 0.64 of the genre's energy
+# order, high 0.58 to 0.73) and one step moved the tracks by 0.015 in energy. With this on, the
+# levels spread over the whole genre and do not overlap. False brings back the styles' band.
+WIDE_ENERGY = True
+WIDE_SPAN, WIDE_HALF = (0.10, 0.95), 0.12  # ponytail: by reasoning, not tuned by ear yet
+
+
+def asked_band(band: list[float], energy: float) -> list[float]:
+    """The part of the genre's energy order (0 calmest, 1 most upbeat) an asked energy takes its
+    tracks from. `band` is where the styles' own sets sit."""
+    low, high = WIDE_SPAN if WIDE_ENERGY else band
+    half = WIDE_HALF if WIDE_ENERGY else (high - low) / 4
+    centre = low + energy * (high - low)
+    return [max(centre - half, 0.0), min(centre + half, 1.0)]
+
+
+def energy_ceiling(band: list[float], energy: float) -> float | None:
+    """The place in the genre's energy order above which tracks are left out for an asked energy,
+    None for no limit. `band` is the asked half of the styles' band. A peak set has no ceiling:
+    the most upbeat tracks are what it is for."""
+    return band[1] if ENERGY_CEILING and energy < 1.0 else None
+
+
 def plan_mix(
     genre: str | None,
     bpm_range: tuple[float, float] | None,
@@ -245,9 +276,7 @@ def plan_mix(
         # bass for 33 % of its time, the group's real plays for 11 % (middle half 5 to 22 %).
         structure = load_structure()
         limit = float(cards["no_bass_high"] @ weight)
-        exclude_ids = (exclude_ids or set()) | set(
-            structure.loc[structure["no_bass"] > limit, "track_id"]
-        )
+        bassless = set(structure.loc[structure["no_bass"] > limit, "track_id"])
         # A named DJ's signature tracks stay in whatever their bass-free share: the DJ makes them
         # work. Fred again plays his own tracks on 53 % of his plays, and the limits left 20 of his
         # 114 (63 over the bass-free limit, their loudness at 0.02 or 0.98 against a band of 0.42 to
@@ -256,14 +285,15 @@ def plan_mix(
         named = plays[plays["dj_key"].isin([s["dj"] for s in styles if s["dj"]])]
         in_sets = named.groupby(["dj_key", "track_id"])["mix_id"].nunique()
         signature = set(in_sets[in_sets >= SIGNATURE_SETS].index.get_level_values("track_id"))
-        exclude_ids -= signature
+        # not back in: what the caller left out, because its audio is missing or it has played. A
+        # Solomun set failed on a signature track that was not on the machine (2026-12-17).
+        exclude_ids = set(exclude_ids or ()) | (bassless - signature)
         one_offs = set(in_sets[in_sets == 1].index.get_level_values("track_id")) - set(
             in_sets[in_sets > 1].index.get_level_values("track_id")
         )
         band = [float(cards["energy_low"] @ weight), float(cards["energy_high"] @ weight)]
         if energy is not None:  # half the band, centred where the request says
-            centre, half = band[0] + energy * (band[1] - band[0]), (band[1] - band[0]) / 4
-            band = [max(centre - half, 0.0), min(centre + half, 1.0)]
+            band = asked_band(band, energy)
             # An asked energy is a floor on the tracks, not one more score: a peak-time house set
             # scored on it alone got tracks at the genre's 0th to 32nd percentile (2026-11-24).
             every = load_tracks(
@@ -272,6 +302,10 @@ def plan_mix(
             every = every[every["genre"] == genre]
             too_calm = every["energy_mean"] < every["energy_mean"].quantile(band[0])
             exclude_ids = exclude_ids | set(every.loc[too_calm, "track_id"])
+            top = energy_ceiling(band, energy)
+            if top is not None:
+                too_hot = every["energy_mean"] > every["energy_mean"].quantile(top)
+                exclude_ids = exclude_ids | set(every.loc[too_hot, "track_id"])
     # A styled set holds its level unless a curve is asked for; the planner without a style builds,
     # as it always did.
     curve = curve or ("level" if styles else "build")

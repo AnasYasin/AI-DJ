@@ -60,10 +60,7 @@ enough for the demo or whether Jamendo gets the same test (about 4 hours for 150
 What the licences ask of a page: artist, title and licence shown for every track played (attribution);
 no commercial use for 244 of the 280; the mix shared under the same licence where a track is ShareAlike.
 
-## Streaming while rendering, discussed 2026-11-28, not built
+## Streaming while rendering
 
-Anas's idea: start playing as soon as the first part exists and keep rendering in chunks, from audio
-already held. Only the first track must be ready to start. Three steps of `render_mix` look at the whole
-set and need a plan-time or chunked version: the set tempo (a median over the tracks), the loudness match
-to the set median, and the final loudness and limiter. It would be a new render path beside `render_mix`.
-A cheap timing check was offered and not run.
+Built in December 2026 for the web app (`docs/WEB_APP.md`, "Live rendering"). It renders in segments, and every track is matched
+to one fixed level, so no step has to see the whole set.

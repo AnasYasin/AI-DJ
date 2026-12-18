@@ -6,18 +6,26 @@ and for each incoming track a rough play time and cue-in.
     python -m src.models.set_plan --dj "fred again" --n 6
 
 Reads `group_types.parquet` (or `dj_types.parquet` for a named DJ), written by `src.data.profiles`.
-No real seam is copied: a seam was made for its two tracks. The plan carries counts and ranges, the
-planner picks tracks that fit, and the mixer renders each type with its own recipe and its rules as
-the check (`seam_plan` in `src.audio.audio_mixer.render_mix`).
+The plan carries counts and ranges, the planner picks tracks that fit, and the mixer renders each
+type with its rules as the check (`seam_plan` in `src.audio.audio_mixer.render_mix`). When each
+channel moves comes from one real transition of the same style and type (`real_moves`, 2026-12-17).
 """
 
 import argparse
+from functools import lru_cache
 import json
 
 import numpy as np
 import pandas as pd
 
-from src.data.dataset import dj_key, load_dj_types, load_group_types, load_groups
+from src.data.dataset import (
+    dj_key,
+    load_dj_types,
+    load_group_types,
+    load_groups,
+    load_mixes,
+    load_seams,
+)
 
 MIN_ROW_SEAMS = 15  # a type backed by fewer seams in the group is left out of the plan
 # Cuts in one set, whatever the style's share: four in a ten-track Fred again set "will sound bad"
@@ -28,6 +36,53 @@ MIN_OWN_SEAMS = 3  # a named DJ's own overlap length is used from this many seam
 CUT_CONTRAST_SHARE = (
     0.25  # of a set's cuts, placed where the two tracks differ. Untuned, for the ear
 )
+
+
+REAL_POOL = 10  # a join draws from this many real transitions, the closest in length
+SWAP_TYPES = ("centre swap", "late swap")  # their bass swap is copied too
+
+
+@lru_cache(maxsize=1)
+def _real_seams() -> pd.DataFrame:
+    """The measured transitions in which every channel's time is known and makes sense."""
+    where = {"b_mid_pos": "mid_in", "b_high_pos": "high_in", "a_mid_pos": "mid_out",
+             "a_high_pos": "high_out", "swap_pos": "bass"}  # fmt: skip
+    more = ["seam_id", "mix_id", "signature", "overlap_bars", "b_in_section"]
+    sweeps = ["sweep_in_bars", "sweep_out_bars"]
+    s = load_seams(columns=[*where, *more, *sweeps]).rename(columns=where)
+    s = s[(s["overlap_bars"] >= 8) & s[[*where.values()]].notna().all(axis=1)]
+    # a channel heard well outside the overlap is a wrong match
+    s = s[s[["mid_in", "high_in", "mid_out", "high_out"]].ge(-0.1).all(axis=1)]
+    s = s[s[["mid_in", "high_in", "mid_out", "high_out"]].le(1.1).all(axis=1)]
+    # a swap in the first or last bars leaves one track without bass for the whole overlap
+    s = s[~s["signature"].isin(SWAP_TYPES) | s["bass"].between(0.15, 0.9)]
+    s["sweep"] = s[sweeps].notna().any(axis=1)
+    return s.merge(load_mixes()[["mix_id", "dj_key", "genre", "group"]], on="mix_id")
+
+
+def real_moves(seam: dict, dj: str | None, used: set, rng) -> dict | None:
+    """When each channel moved in one real transition like `seam`: of the DJ when there are enough,
+    else the group, the genre, any. None for a cut. Which of them suits the two tracks best is not
+    known: the DJ decides it, not the tracks (docs/TRANSITION_EXPERIMENTS.md), so it is a draw."""
+    s = _real_seams()
+    s = s[(s["signature"] == seam["type"]) & ~s["seam_id"].isin(used)]
+    genre = s["genre"] == seam["group"].rsplit(" ", 1)[0]
+    for mine in (s["dj_key"] == dj, s["group"] == seam["group"], genre, s["seam_id"].notna()):
+        if mine.sum() >= REAL_POOL:
+            s = s[mine]
+            break
+    if seam["type"] == "cut" or s.empty:
+        return None
+    alike = s[s["b_in_section"] == seam["entry_section"]]
+    s = alike if len(alike) >= REAL_POOL else s
+    length = (seam["overlap_low"] + seam["overlap_high"]) / 2
+    near = s.loc[(s["overlap_bars"] - length).abs().nsmallest(REAL_POOL).index]
+    one = near.iloc[int(rng.integers(len(near)))]
+    used.add(one["seam_id"])
+    times = {
+        k: round(float(one[k]), 3) for k in ("mid_in", "high_in", "mid_out", "high_out", "bass")
+    }
+    return times | {"sweep": bool(one["sweep"]), "seam_id": str(one["seam_id"])}
 
 
 def type_counts(shares: pd.Series, n_seams: int) -> dict[str, int]:
@@ -152,10 +207,13 @@ def set_plan(styles: list[dict], n_tracks: int, seed: int = 0) -> list[dict]:
             subset=ranges
         )
         if not rows["share"].sum():
-            raise ValueError(
-                f"style {style} has no transition type backed by {MIN_ROW_SEAMS} seams"
-            )
-        parts.append(rows.assign(share=rows["share"] / rows["share"].sum() * style["weight"]))
+            continue  # too thin to draw from: the other styles carry the set
+        share = rows["share"] / rows["share"].sum() * style["weight"]
+        parts.append(rows.assign(share=share, of=style["dj"]))
+    if not parts:
+        raise ValueError(
+            f"no style has a transition type backed by {MIN_ROW_SEAMS} seams: {styles}"
+        )
     rows = pd.concat(parts, ignore_index=True)
     rng = np.random.default_rng(seed)
     counts = type_counts(rows["share"], n_tracks - 1)
@@ -165,7 +223,11 @@ def set_plan(styles: list[dict], n_tracks: int, seed: int = 0) -> list[dict]:
         counts = type_counts(rows.loc[cut, "share"], MAX_CUTS) | type_counts(
             rows.loc[~cut, "share"], n_tracks - 1 - MAX_CUTS
         )
-    plan = []
+    plan, used, draw = (
+        [],
+        set(),
+        np.random.default_rng([seed, 1]),
+    )  # the other draws stay as they were
     for k in rng.permutation([k for k, n in counts.items() for _ in range(n)]):
         row = rows.loc[k]
         seam = {"group": row["group"], "type": row["type"]}
@@ -183,6 +245,7 @@ def set_plan(styles: list[dict], n_tracks: int, seed: int = 0) -> list[dict]:
         for name, column in (("overlap", "overlap_bars"), ("enters", "enters_bar")):
             seam[f"{name}_low"] = round(float(row[f"{column}_low"]), 1)
             seam[f"{name}_high"] = round(float(row[f"{column}_high"]), 1)
+        seam["moves"] = real_moves(seam, row["of"], used, draw)
         plan.append(seam)
     return plan
 

@@ -3,6 +3,10 @@ name: CI
 # Only on the way into main. Feature branches (dev) push often and the suite
 # needs ffmpeg, rubberband and model weights, so running it on every push was
 # noise rather than signal.
+#
+# A pull request into main: lint, tests, and the server's Docker image is built and thrown away.
+# A merge into main: the same, then the paid tests against the live AI model, then the deployment.
+# Nothing is deployed until the repository variable DEPLOY is "on" (deploy/README.md).
 on:
   pull_request:
     branches: [main]
@@ -10,19 +14,24 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the djdata step compares with the branch it merges into
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.10"
 
       - name: Cache pip
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
@@ -52,8 +61,108 @@ jobs:
       - name: Run tests
         run: pytest tests/ -v
 
+      # The 28 slow ones (djdata_package/tests/conftest.py, about 12 of 12.5 minutes) run when djdata_package changed.
       - name: Run djdata tests
-        run: cd djdata_package && pytest tests/ -v
+        run: |
+          cd djdata_package
+          if git diff --quiet "$BASE" HEAD -- . 2>/dev/null; then pytest tests/ -v -m "not slow"; else pytest tests/ -v; fi
         env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
           SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+
+  # The page in a headless Chrome: every light and line against a real set file (web/app/check.sh).
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/app/package-lock.json
+      - run: npm ci
+        working-directory: web/app
+      - run: ./check.sh 380
+        working-directory: web/app
+
+  # The AI that reads requests and chats, against its golden sets. About 60 paid calls.
+  ai-tests:
+    if: github.ref == 'refs/heads/main'
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libsndfile1 ffmpeg
+      - name: Install Python dependencies
+        run: pip install -r requirements-api.txt pytest pytest-asyncio
+      - name: Golden sets
+        run: pytest tests/test_intent.py tests/test_live.py -m api -s
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # a short-lived AWS login, no AWS key is stored in GitHub
+    env:
+      PUSH: ${{ github.ref == 'refs/heads/main' && vars.DEPLOY == 'on' }}
+      REPO: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com/aidj
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.api
+          load: true
+          tags: aidj:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: The image starts
+        run: docker run --rm aidj:test sh -c "rubberband --version && ffmpeg -version | head -1 && python -c 'import src.api.app' && test -f web/app/dist/index.html"
+      - if: env.PUSH == 'true'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/aidj-github
+          aws-region: us-east-1
+      - name: Push to ECR
+        if: env.PUSH == 'true'
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}"
+          docker tag aidj:test "$REPO:$GITHUB_SHA"
+          docker push -q "$REPO:$GITHUB_SHA"
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY == 'on'
+    needs: [lint-and-test, ai-tests, image, page]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: deploy # one at a time, a running one is never cut off
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/aidj-github
+          aws-region: us-east-1
+      # The server pulls the code of this commit and updates itself: deploy/update.sh
+      - name: Update the server
+        env:
+          SERVER: ${{ secrets.AWS_INSTANCE_ID }}
+        run: |
+          id=$(aws ssm send-command --instance-ids "$SERVER" --document-name AWS-RunShellScript \
+            --comment "deploy $GITHUB_SHA" --timeout-seconds 600 --query Command.CommandId --output text \
+            --parameters "commands=['cd /srv/aidj/repo && git fetch -q origin main && git checkout -qf $GITHUB_SHA && deploy/update.sh $GITHUB_SHA'],executionTimeout=['3300']")
+          while :; do
+            sleep 15
+            state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query Status --output text)
+            case $state in Pending|InProgress|Delayed) ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER" --query '[StandardOutputContent,StandardErrorContent]' --output text
+          [ "$state" = Success ]

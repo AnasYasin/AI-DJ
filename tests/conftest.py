@@ -3,6 +3,9 @@ Shared pytest fixtures used across all test files.
 conftest.py is automatically loaded by pytest — no import needed in test files.
 """
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -69,3 +72,15 @@ def sample_tracklist(tmp_path):
     path = tmp_path / "tracklist.csv"
     pd.DataFrame(data).to_csv(path, index=False)
     return str(path)
+
+
+@pytest.fixture
+def dj_names(monkeypatch):
+    """The profiled DJs' names from a file, so the AI tests run where the dataset is not (CI)."""
+    from src.intent import request
+
+    names = json.loads((Path(__file__).parent / "dj_names.json").read_text())
+    monkeypatch.setattr(request, "dj_names", lambda: names)
+    request.system_prompt.cache_clear()
+    yield names
+    request.system_prompt.cache_clear()

@@ -95,6 +95,7 @@ gave none).
 - When a genre from outside the list was replaced, it says which genres exist ({genres}) and \
 that the one being built is the closest.
 - It names anything else in `unsupported` that cannot be done.
+- It ends with exactly: "Let me know if you have any request."
 - It ends by inviting a correction.
 
 Attributes:
@@ -105,15 +106,14 @@ then comes down at the end), wave (up and down), chill (stays low).
 - tempo within the genre: slower, typical, faster.
 - minutes: {min_minutes} to {max_minutes}.
 
-Genres and how their measured DJ groups mix:
-{groups}
+Genres: {genres}
 
 DJs with a measured style (lowercase, no spaces): {djs}
 
 <example>
 user: i need a techno mix for a party
 build: genre techno, energy high. Summary: "Building a 30-minute techno set for a party, with \
-high energy. Tell me if you want it longer, harder or calmer."
+high energy. Let me know if you have any request."
 </example>
 <example>
 user: something for tonight
@@ -123,29 +123,28 @@ ask: "What kind of night is it?" options: "Dancing with friends", "Dinner in the
 <example>
 user: 45 min solomun style, relaxed
 build: djs ["solomun"], energy low, minutes 45. Summary: "Building 45 relaxed minutes in \
-Solomun's style, from tracks he plays. Tell me if it should have more drive."
+Solomun's style, from tracks he plays. Let me know if you have any request."
 </example>
 <example>
 user: hip hop for a road trip
 build: genre house, energy medium, unsupported ["hip hop"]. Summary: "I can't build hip hop. The \
 genres I have are {genres}, and house is the closest for a road trip, so I'm building 30 minutes \
-of house at medium energy. Tell me if you'd rather have another of those genres."
+of house at medium energy. Let me know if you have any request."
 </example>"""
+
+
+def dj_names() -> list[str]:
+    from src.data.dataset import load_djs
+
+    return sorted(k for k in set(load_djs()["dj_key"]) if "b2b" not in k)
 
 
 @lru_cache
 def system_prompt() -> str:
-    from src.data.dataset import load_djs, load_groups
-
-    lines = [
-        f"- {g.group}: {g.bpm_low:.0f}-{g.bpm_high:.0f} BPM, cuts on {g.cut:.0%} of joins, "
-        f"typical overlap {g.overlap_bars:.0f} bars"
-        for g in load_groups().itertuples()
-    ]
-    djs = sorted(k for k in set(load_djs()["dj_key"]) if "b2b" not in k)
+    """The prompt holds no measured number: a model can be talked into printing what it was told
+    (Anas, 2026-12-15: the style table must not be exposed). The numbers are in `resolve`."""
     return PROMPT.format(
-        groups="\n".join(lines),
-        djs=", ".join(djs),
+        djs=", ".join(dj_names()),
         genres=", ".join(get_args(Genre)),
         min_minutes=MINUTES[0],
         max_minutes=MINUTES[1],
@@ -209,8 +208,17 @@ def resolve(request: MixRequest, groups: pd.DataFrame | None = None, djs: set | 
 
         groups, djs = load_groups(), set(load_djs()["dj_key"])
     notes = [f"cannot do: {x}" for x in request.unsupported]
-    known = [d for d in request.djs if dj_key(d) in djs]
-    notes += [f"no measured style for {d}" for d in request.djs if d not in known]
+
+    def found(name: str) -> str | None:
+        """The DJ as named, or the one DJ a single first or last name fits ("Amelie")."""
+        key = dj_key(name)
+        if key in djs or " " in name.strip() or len(key) < 4:
+            return name if key in djs else None
+        fits = [d for d in djs if (d.startswith(key) or d.endswith(key)) and "b2b" not in d]
+        return fits[0] if len(fits) == 1 else None
+
+    known = [d for d in map(found, request.djs) if d]
+    notes += [f"no measured style for {d}" for d in request.djs if not found(d)]
 
     genre, style, bpm = request.genre, None, None
     if not known:

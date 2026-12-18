@@ -4,8 +4,11 @@
 /data/raw/
 /data/processed/
 
-# Keep interim data (scraped tracklists are small, useful to version)
-!/data/interim/
+# Measured and downloaded data: on S3, never in git. Files committed earlier stay.
+/data/interim/*
+/data/dataset/*/
+/data/archive/
+/data/fma_poc/
 
 # Models (large binary files — use S3)
 /models/*.pt

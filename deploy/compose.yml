@@ -1,0 +1,31 @@
+# The server: the app, and Caddy in front of it for HTTPS. Started by deploy/update.sh.
+name: aidj
+services:
+  app:
+    image: ${IMAGE}
+    restart: unless-stopped
+    env_file: /run/aidj/app.env # the AI key and the password, from AWS Secrets Manager
+    environment:
+      AIDJ_RENDERS: "2"
+      AIDJ_SETS: "6"
+      TZ: Europe/Berlin
+    volumes:
+      - /srv/aidj/data:/app/data
+      - /srv/aidj/models/pair_model.pt:/app/models/pair_model.pt:ro
+      - /srv/aidj/logs:/app/logs
+      - /srv/aidj/cache:/cache
+    ports:
+      - 127.0.0.1:8000:8000 # for the health check on the server itself
+    mem_limit: 14g # of 16: the machine stays reachable when a render wants too much
+    logging: &small
+      options: { max-size: 20m, max-file: "3" }
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SITE: ${SITE}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /srv/aidj/caddy:/data
+    ports: ["80:80", "443:443"]
+    logging: *small

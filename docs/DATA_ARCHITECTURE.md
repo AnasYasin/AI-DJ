@@ -1,9 +1,8 @@
-# Data architecture, as it runs (2026-10-13)
+# Data architecture, as it runs (2026-12-17)
 
 Three sources feed one dataset, and the models read only the dataset. The sources keep one upgrading copy
 of their tables; the dataset is a dated, frozen folder built from them by one command. Git tracks code,
-configs and READMEs, never the parquet. The previous layout and what was wrong with it are in
-`docs/notes-archive/data_architecture_2026-09-24.md`.
+configs and READMEs, never the parquet.
 
 ```
 data/raw/                      inputs as received, never edited: the 1001 scrape, the Raveform zip, the previews
@@ -209,7 +208,7 @@ mixes. On 2026-10-14: 561 mixes (14.2 %) from 58 DJs, every genre and every sour
 Raveform 234, DJ data 36), 1,370 of the 6,731 measured seams. The 2026-11-18 export has 561
 validation mixes again, from 56 DJs. The merged key for Roman Flügel moved two of his Raveform mixes into
 validation and two Above & Beyond radio shows out of it. The pair model was trained on the earlier split. It replaced a `md5(dj_key) % 5` fold whose
-validation fold held no DJ-data mix. The old fold text is in `docs/notes-archive/`.
+validation fold held no DJ-data mix.
 
 **Genre.** `genre_of` in `dataset.py` is the one mapping from a source's label to the seven genres
 (techno, tech house, house, trance, drum and bass, melodic house, afro house, else other). Raveform's
@@ -265,7 +264,6 @@ enrichment tables and `old_sample_full/` (867 MB of fetched old records, not on 
 
 ## Open
 
-- Fold 0 holds no DJ-data mix.
 - The old record's genre is the first set's; 882 records sit in sets of two genres.
 - 242 Raveform mixes are tagged both techno and tech house and the rule calls them all tech house. Checked
   2026-10-13: their played tempo sits between the two (median 127 BPM against 125 and 128), the records the
