@@ -1,7 +1,7 @@
 import { type FormEvent, useRef } from "react";
 import { flushSync } from "react-dom";
 
-const SAMPLES = ["peak time techno 50 mins set", "calm house for dinner", "45 minutes in Solomun's style", "techno in Amelie's style", "D&B 1 hour mix", "afro house at sunset"];
+const SAMPLES = ["peak time techno 50 mins set", "melodic house for dinner", "45 minutes in Solomun's style", "techno in Amelie's style", "D&B 1 hour mix", "afro house at sunset"];
 const PLACEHOLDER = "a techno mix for a party"; // what an empty field builds
 
 export const REPO = "https://github.com/AnasYasin/AI-DJ";
