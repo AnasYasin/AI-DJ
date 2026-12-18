@@ -14,6 +14,9 @@ health() { curl -fsS -m 60 http://127.0.0.1:8000/api/health 2>/dev/null; }
 
 start() {
   IMAGE=$REPO:$1 docker compose -f compose.yml up -d --remove-orphans || return 1
+  # Caddy holds the config file it was started with: the checkout puts a new file beside it, which
+  # the container does not see. So it is handed the file as it is now (2026-12-18).
+  docker compose -f compose.yml exec -T caddy caddy reload --adapter caddyfile --config /dev/stdin < Caddyfile >/dev/null 2>&1 || true
   for _ in $(seq 60); do health >/dev/null && return 0; sleep 5; done
   return 1
 }
