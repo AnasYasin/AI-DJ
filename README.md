@@ -1,12 +1,18 @@
 # AI DJ
 
-Builds a beat-matched stereo DJ mix from a sentence such as "a techno mix for a party", in the style
-of real DJs. The same can be asked with flags: a genre, a BPM range, an energy curve, a DJ's name.
+Ask for a mix in a sentence, such as "a techno mix for a party". AI DJ plans a set in the style
+of real DJs and mixes it, beat-matched, in stereo. You hear it while it is made, and you can
+change it from the chat while it plays.
 
-```
-real DJ mixes → measured tracks and transitions → pair model → set plan
-→ full audio fetched and verified → mixed .flac or .mp3
-```
+**Try it:** https://dj.telfy.de · password `demo321`
+
+## How it works
+
+- **Data.** Real DJ mixes, with each track found inside the mix and every transition measured.
+- **Planner.** A model learned from those sets picks which track comes next. The DJs of each
+  genre fall into style groups, and a set follows the style it is asked for.
+- **Request.** Claude reads the sentence and fills in genre, DJ, energy, tempo and length.
+- **Mixer.** Aligns the beats, picks the transition a DJ of that style would use, and renders it.
 
 ## Data
 
@@ -23,73 +29,11 @@ real DJ mixes → measured tracks and transitions → pair model → set plan
 
 ![Mixes per genre, and the twenty DJs with the most sets](docs/figures/mixes_per_genre.png)
 
-## Pipeline
-
-- **Data.** Three sources: 1001tracklists, the Raveform dataset and the DJ data pipeline
-  (`djdata_package/`), which finds each track inside real DJ mixes and measures every transition.
-- **Planner.** The pair model scores which track should come next, given the set so far. A beam
-  search orders the set along the energy curve. On 58 DJs it never trained on, the real next track
-  is in its top 10 of 100 for 65 % of pairs.
-- **Styles.** The measured transitions sort the DJs of each genre into 15 style groups, for example
-  techno DJs who blend for long and techno DJs who cut. A set asked for in a style takes its tracks
-  from what those DJs play, and its share of each transition type, its overlap lengths and its play
-  times from their measured sets.
-- **Request.** An LLM reads a sentence and fills the set's attributes in words (genre, DJ, energy,
-  shape, transitions, tempo, length). Code turns the words into numbers from the measured style
-  groups. 59 test cases guard it, 14 of them conversations.
-- **Fetcher.** Copies held tracks from disk or S3 and fetches the rest as full audio. A download is
-  kept only when its fingerprint matches the track's own preview.
-- **Mixer.** Plays a phrase-aligned section of each track, picks a transition type, aligns the beats
-  at every transition and renders in stereo at −14 LUFS.
-- **Web app.** Plays the set while it is rendered and shows a DJ controller that follows the mix. A chat
-  and a track search change the set while it plays.
-
-## Quick start
+## Run it locally
 
 ```bash
 conda activate aidj
-
-# plan, fetch and render in one command
-python -m scripts.make_mix --genre techno --bpm 126 132 --curve chill --n 6 \
-    --minutes 20 --audio full --out mix.flac
-```
-
-A set in the style of real DJs, by style group or by DJ name:
-
-```bash
-python -m scripts.make_mix --genre techno --style auto --bpm 126 134 --n 8 --out mix.flac
-python -m scripts.make_mix --genre techno --style blend cut --n 8 --out mix.flac
-python -m scripts.make_mix --dj "fred again" --n 6 --out mix.flac
-```
-
-From a sentence. It asks up to two questions, says what it is building, then builds it
-(needs `ANTHROPIC_API_KEY` in `.env`):
-
-```bash
 python -m scripts.make_mix --prompt "a techno mix for a party" --out mix.flac
 ```
 
-The web app: write a request, listen while the set is rendered, and change it from the chat.
-
-```bash
-cd web/app && npm install && npm run build && cd ../..
-uvicorn src.api.app:app --port 8000        # then open http://localhost:8000
-```
-
-Each stage also runs alone: `src.models.predict_model`, `src.data.track_fetcher`,
-`src.audio.audio_mixer`.
-
-## Not built yet
-
-- A critic that judges a rendered transition
-- A club or radio setting
-- A named DJ's stops and restarts between tracks, and cue points learned per track
-
-## Docs
-
-`START_HERE.md` is the index. It points to the file in `docs/` for each stage: the data, the pairing and
-transition experiments with their numbers, the request parser, and the plan.
-
-## Stack
-
-PyTorch, discogs-effnet, librosa, essentia, rubberband, ffmpeg, FastAPI, React, Claude, Airflow, S3.
+`START_HERE.md` points to the docs for each part.
