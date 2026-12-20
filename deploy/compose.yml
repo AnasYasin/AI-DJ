@@ -16,7 +16,7 @@ services:
       - /srv/aidj/cache:/cache
     ports:
       - 127.0.0.1:8000:8000 # for the health check on the server itself
-    mem_limit: 14g # of 16: the machine stays reachable when a render wants too much
+    mem_limit: 7g # of 8 (m7a.large, 2026-12-20): the machine stays reachable when a render wants too much
     logging: &small
       options: { max-size: 20m, max-file: "3" }
   caddy:
