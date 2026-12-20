@@ -7,7 +7,7 @@ services:
     env_file: /run/aidj/app.env # the AI key and the password, from AWS Secrets Manager
     environment:
       AIDJ_RENDERS: "2"
-      AIDJ_SETS: "6"
+      AIDJ_SETS: "4" # 6 on 2 cores (2026-12-20): one of six listeners stopped 32 s
       TZ: Europe/Berlin
     volumes:
       - /srv/aidj/data:/app/data
