@@ -72,7 +72,9 @@ export default function App({ demo }: { demo?: SetFile }) {
   useEffect(() => {
     if (!id) return;
     let v = -1, failed = false;
-    const poll = () => call<State>(`/api/sets/${id}?v=${v}${back.current ? "" : `&t=${Math.max(clock.t, 0).toFixed(1)}`}`).then((got) => {
+    // the position from the audio's own clock: frames move `clock.t`, and a hidden page gets none while
+    // the music goes on. The server then renders nothing more and the set runs out (2026-12-27).
+    const poll = () => { if (clock.source) clock.t = clock.source(); return call<State>(`/api/sets/${id}?v=${v}${back.current ? "" : `&t=${Math.max(clock.t, 0).toFixed(1)}`}`).then((got) => {
       if (got.status === "error" && !failed) { failed = true; say("note", got.note); }
       v = got.v;
       setState(got);
@@ -84,7 +86,7 @@ export default function App({ demo }: { demo?: SetFile }) {
       // the server was restarted: it keeps sets in memory only
       if ((e as Error).message === "no such set" && back.current) { clearInterval(timer); home(); }
       else if ((e as Error).message === "no such set") { clearInterval(timer); setLost(true); say("note", "The server no longer has this set. Start a new one."); }
-    });
+    }); };
     const timer = window.setInterval(poll, 1000);
     void poll();
     refresh.current = () => void poll();
